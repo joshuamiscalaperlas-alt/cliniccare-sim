@@ -1,0 +1,2609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CLINICCARE SIM — Multiplayer Clinical EHR Lab</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Google Font: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        tealclinical: {
+                            DEFAULT: '#0f766e',
+                            dark: '#115e59',
+                            light: '#ccfbf1',
+                            50: '#f0fdfa'
+                        },
+                        slatebg: '#f1f5f9',
+                        radcanvas: '#020617'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f1f5f9; color: #0f172a; }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        /* Toast animation */
+        @keyframes slideInRight {
+            from { transform: translateX(110%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        .toast-enter { animation: slideInRight 0.25s ease-out forwards; }
+
+        /* Print CSS matching CLINICCARE MEDICAL CENTER official summary */
+        @media print {
+            body {
+                background: #ffffff !important;
+                color: #111111 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            .no-print, #lobby-screen, #app-header, #sidebar-roster, #workflow-stepper, #chart-subtabs, #global-modal-container, #toast-container, #lightbox-modal {
+                display: none !important;
+            }
+            #print-summary-view {
+                display: block !important;
+                width: 100% !important;
+                max-width: 820px !important;
+                margin: 0 auto !important;
+                padding: 1rem !important;
+                box-shadow: none !important;
+                border: none !important;
+            }
+            .print-table {
+                width: 100% !important;
+                border-collapse: collapse !important;
+                font-size: 11px !important;
+            }
+            .print-table th, .print-table td {
+                border: 1px solid #cbd5e1 !important;
+                padding: 6px 8px !important;
+                text-align: left !important;
+            }
+            .print-table th {
+                background: #f8fafc !important;
+            }
+            .print-section-title {
+                font-size: 13px !important;
+                font-weight: 700 !important;
+                background: #f1f5f9 !important;
+                padding: 5px 10px !important;
+                border-left: 4px solid #0f766e !important;
+                margin-top: 14px !important;
+                margin-bottom: 6px !important;
+            }
+            img.print-xray-img {
+                max-height: 180px !important;
+                width: auto !important;
+                border: 1px solid #94a3b8 !important;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Custom Modal Container -->
+    <div id="global-modal-container" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"></div>
+
+    <!-- Full-Screen Diagnostic Radiology Lightbox Modal -->
+    <div id="lightbox-modal" class="fixed inset-0 z-50 hidden flex-col bg-[#020617] text-slate-100">
+        <!-- Lightbox Top Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-slate-800 bg-slate-950/90">
+            <div class="flex items-center gap-3">
+                <span class="px-2.5 py-1 rounded bg-teal-600/20 text-teal-400 border border-teal-500/30 text-xs font-bold tracking-wider uppercase">
+                    <i class="fa-solid fa-x-ray mr-1"></i> PACS Lightbox
+                </span>
+                <div>
+                    <div id="lb-patient-title" class="text-sm font-bold text-white leading-tight">John Doe (#PT-0001)</div>
+                    <div id="lb-study-subtitle" class="text-xs text-slate-400">Abdomen AP X-Ray</div>
+                </div>
+            </div>
+            <!-- Viewer Controls -->
+            <div class="flex flex-wrap items-center gap-3 text-xs">
+                <label class="flex items-center gap-1.5 bg-slate-900 px-2.5 py-1.5 rounded border border-slate-700">
+                    <i class="fa-solid fa-magnifying-glass text-slate-400"></i>
+                    <span id="lb-zoom-val" class="w-9 text-right font-mono">100%</span>
+                    <input type="range" id="lb-zoom" min="50" max="300" value="100" class="w-20 accent-teal-500">
+                </label>
+                <label class="flex items-center gap-1.5 bg-slate-900 px-2.5 py-1.5 rounded border border-slate-700">
+                    <i class="fa-solid fa-sun text-slate-400"></i>
+                    <input type="range" id="lb-brightness" min="40" max="200" value="100" class="w-20 accent-teal-500">
+                </label>
+                <label class="flex items-center gap-1.5 bg-slate-900 px-2.5 py-1.5 rounded border border-slate-700">
+                    <i class="fa-solid fa-circle-half-stroke text-slate-400"></i>
+                    <input type="range" id="lb-contrast" min="50" max="250" value="100" class="w-20 accent-teal-500">
+                </label>
+                <button id="lb-invert-btn" onclick="toggleLightboxInvert()" class="px-3 py-1.5 rounded border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 font-medium transition">
+                    <i class="fa-solid fa-adjust mr-1"></i> Invert
+                </button>
+                <button onclick="resetLightboxControls()" class="px-3 py-1.5 rounded border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 font-medium transition">
+                    <i class="fa-solid fa-rotate-left mr-1"></i> Reset
+                </button>
+                <button onclick="closeLightbox()" class="px-3 py-1.5 rounded bg-red-600 hover:bg-red-700 text-white font-semibold transition">
+                    <i class="fa-solid fa-xmark mr-1"></i> Close
+                </button>
+            </div>
+        </div>
+        <!-- Lightbox Body -->
+        <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+            <!-- Canvas Image Area -->
+            <div class="flex-1 flex items-center justify-center overflow-auto bg-[#020617] p-4 relative">
+                <img id="lb-image" src="" alt="Radiograph" class="max-h-full max-w-full object-contain transition-transform duration-100 select-none rounded" style="transform-origin: center center;">
+                <div class="absolute bottom-3 left-3 text-[11px] font-mono text-teal-400/80 bg-black/60 px-2 py-1 rounded border border-slate-800 pointer-events-none">
+                    SYNTHETIC TRAINING IMAGE — NOT FOR REAL CLINICAL USE
+                </div>
+            </div>
+            <!-- Side-by-Side Findings Panel -->
+            <div class="w-full lg:w-80 border-t lg:border-t-0 lg:border-l border-slate-800 bg-slate-950 p-4 overflow-y-auto flex flex-col gap-4">
+                <div>
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-teal-400 mb-1">Radiology Findings / Impression</h4>
+                    <p id="lb-findings" class="text-sm text-slate-200 whitespace-pre-wrap leading-relaxed bg-slate-900/70 p-3 rounded border border-slate-800"></p>
+                </div>
+                <div>
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Technical Notes</h4>
+                    <p id="lb-tech-notes" class="text-xs text-slate-300 bg-slate-900/50 p-2.5 rounded border border-slate-800"></p>
+                </div>
+                <div class="text-xs text-slate-400 space-y-1 border-t border-slate-800 pt-3">
+                    <div><strong class="text-slate-300">Modality:</strong> <span id="lb-modality"></span></div>
+                    <div><strong class="text-slate-300">Region:</strong> <span id="lb-region"></span></div>
+                    <div><strong class="text-slate-300">Status:</strong> <span id="lb-status"></span></div>
+                    <div><strong class="text-slate-300">Released By:</strong> <span id="lb-by"></span></div>
+                    <div><strong class="text-slate-300">Date:</strong> <span id="lb-date"></span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- LOGIN / ROLE-SELECT LOBBY                                 -->
+    <!-- ========================================================= -->
+    <div id="lobby-screen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-100 via-teal-50/40 to-slate-200">
+        <div class="max-w-5xl w-full bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
+            <!-- Banner -->
+            <div class="bg-[#0f766e] text-white px-6 py-6 sm:px-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div>
+                    <div class="inline-flex items-center gap-2 text-teal-100 text-xs font-semibold uppercase tracking-widest mb-1">
+                        <i class="fa-solid fa-hospital"></i> Nursing & Healthcare Informatics Lab
+                    </div>
+                    <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">CLINICCARE SIM</h1>
+                    <p class="text-teal-100 text-sm mt-1">Real-Time Multiplayer Role-Based Simulated Electronic Health Record (EHR)</p>
+                </div>
+                <div class="flex items-center gap-2 bg-teal-900/40 border border-teal-400/30 rounded-xl px-4 py-2.5 text-xs">
+                    <span id="lobby-sync-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+                    <span id="lobby-sync-text" class="font-medium text-teal-50">Connecting sync engine...</span>
+                </div>
+            </div>
+
+            <div class="p-6 sm:p-8 space-y-6">
+                <!-- Inputs -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Display Name (e.g. Dr. Reyes, Nurse Ana)</label>
+                        <input id="lobby-name" type="text" placeholder="Enter your name" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0f766e] text-sm font-medium">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Simulation Room Code</label>
+                        <input id="lobby-room" type="text" value="SIM-101" placeholder="SIM-101" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0f766e] text-sm font-bold uppercase tracking-wider text-[#0f766e]">
+                    </div>
+                </div>
+
+                <!-- Role Selector Cards -->
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-3">Select Your Clinical Role</label>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5" id="lobby-role-cards">
+                        <!-- Rendered by JS -->
+                    </div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2 border-t border-slate-100">
+                    <p class="text-xs text-slate-500">
+                        <i class="fa-solid fa-shield-halved text-[#0f766e] mr-1"></i>
+                        Uses strictly synthetic patient data. Open multiple tabs or computers with the same Room Code to collaborate live.
+                    </p>
+                    <button onclick="enterSimulation()" class="w-full sm:w-auto px-8 py-3 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white font-bold text-sm shadow-md transition flex items-center justify-center gap-2">
+                        <span>Enter Simulation Lab</span>
+                        <i class="fa-solid fa-arrow-right"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- MAIN APPLICATION SHELL                                    -->
+    <!-- ========================================================= -->
+    <div id="app-shell" class="hidden flex-col min-h-screen">
+        <!-- Top Header -->
+        <header id="app-header" class="bg-white border-b border-slate-300 sticky top-0 z-30 shadow-xs">
+            <div class="max-w-[1600px] mx-auto px-3 sm:px-5 h-16 flex items-center justify-between gap-3">
+                <!-- Brand & Room -->
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-9 h-9 rounded-lg bg-[#0f766e] text-white flex items-center justify-center font-bold shrink-0">
+                        <i class="fa-solid fa-notes-medical"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                            <span class="font-extrabold text-sm sm:text-base text-slate-900 truncate">CLINICCARE SIM</span>
+                            <span id="hdr-room-badge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-teal-50 text-[#0f766e] border border-teal-200">SIM-101</span>
+                            <span id="hdr-sync-badge" class="hidden md:inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Live
+                            </span>
+                        </div>
+                        <div id="hdr-online-list" class="text-[11px] text-slate-500 truncate max-w-[200px] sm:max-w-md">
+                            Online: connecting...
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Primary View Switcher -->
+                <nav class="hidden xl:flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                    <button onclick="switchMainView('chart')" data-nav="chart" class="main-nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">
+                        <i class="fa-solid fa-hospital-user mr-1"></i> Patient Chart
+                    </button>
+                    <button onclick="switchMainView('lab_queue')" data-nav="lab_queue" class="main-nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">
+                        <i class="fa-solid fa-vial mr-1"></i> Lab Queue <span id="nav-lab-count" class="ml-1 px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 text-[10px]">0</span>
+                    </button>
+                    <button onclick="switchMainView('rad_queue')" data-nav="rad_queue" class="main-nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">
+                        <i class="fa-solid fa-x-ray mr-1"></i> Radiology Queue <span id="nav-rad-count" class="ml-1 px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 text-[10px]">0</span>
+                    </button>
+                    <button onclick="switchMainView('audit')" data-nav="audit" class="main-nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">
+                        <i class="fa-solid fa-clipboard-list mr-1"></i> Audit Trail
+                    </button>
+                </nav>
+
+                <!-- Right Controls: Notifications, Role, Switch -->
+                <div class="flex items-center gap-2">
+                    <!-- Notification Bell -->
+                    <div class="relative">
+                        <button onclick="toggleNotificationPanel()" class="relative p-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 transition">
+                            <i class="fa-solid fa-bell"></i>
+                            <span id="notif-badge" class="hidden absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center">0</span>
+                        </button>
+                        <div id="notif-panel" class="hidden absolute right-0 mt-2 w-80 bg-white rounded-xl shadow-xl border border-slate-200 overflow-hidden z-40">
+                            <div class="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                                <span class="text-xs font-bold text-slate-700">Live Handoff Alerts</span>
+                                <button onclick="markNotificationsRead()" class="text-[11px] font-semibold text-[#0f766e] hover:underline">Mark all read</button>
+                            </div>
+                            <div id="notif-list" class="max-h-72 overflow-y-auto divide-y divide-slate-100 text-xs"></div>
+                        </div>
+                    </div>
+
+                    <!-- Active User Badge -->
+                    <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200">
+                        <span id="hdr-role-icon" class="w-6 h-6 rounded-md bg-[#0f766e] text-white text-xs flex items-center justify-center"></span>
+                        <div class="leading-tight">
+                            <div id="hdr-user-name" class="text-xs font-bold text-slate-800"></div>
+                            <div id="hdr-user-role" class="text-[10px] font-semibold text-[#0f766e] uppercase"></div>
+                        </div>
+                    </div>
+
+                    <button onclick="openLobbyToSwitch()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-repeat"></i>
+                        <span class="hidden sm:inline">Switch Role</span>
+                    </button>
+                </div>
+            </div>
+            <!-- Mobile/Tablet Sub-Nav -->
+            <div class="xl:hidden flex items-center gap-1 px-3 py-2 bg-slate-50 border-t border-slate-200 overflow-x-auto">
+                <button onclick="switchMainView('chart')" data-nav="chart" class="main-nav-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold">Patient Chart</button>
+                <button onclick="switchMainView('lab_queue')" data-nav="lab_queue" class="main-nav-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold">Lab Queue</button>
+                <button onclick="switchMainView('rad_queue')" data-nav="rad_queue" class="main-nav-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold">Radiology Queue</button>
+                <button onclick="switchMainView('audit')" data-nav="audit" class="main-nav-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold">Audit Trail</button>
+            </div>
+        </header>
+
+        <!-- Content Workspace -->
+        <div class="flex-1 max-w-[1600px] w-full mx-auto flex flex-col lg:flex-row">
+            <!-- Left Sidebar: Patient Queue / Roster -->
+            <aside id="sidebar-roster" class="w-full lg:w-72 xl:w-80 bg-white border-b lg:border-b-0 lg:border-r border-slate-300 flex flex-col shrink-0">
+                <div class="p-3.5 border-b border-slate-200 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-600">
+                            <i class="fa-solid fa-users text-[#0f766e] mr-1"></i> Patient Roster
+                        </h2>
+                        <button onclick="openNewPatientModal()" id="btn-new-patient" class="px-2.5 py-1 rounded-lg bg-[#0f766e] hover:bg-[#115e59] text-white text-[11px] font-semibold transition">
+                            <i class="fa-solid fa-plus mr-1"></i> New
+                        </button>
+                    </div>
+                    <div class="relative">
+                        <i class="fa-solid fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                        <input id="patient-search" oninput="renderPatientRoster()" type="text" placeholder="Search name or #PT ID..." class="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-[#0f766e]">
+                    </div>
+                </div>
+                <div id="patient-roster-list" class="flex-1 overflow-y-auto divide-y divide-slate-100 max-h-60 lg:max-h-[calc(100vh-140px)]">
+                    <!-- Rendered by JS -->
+                </div>
+                <!-- Instructor Controls -->
+                <div id="instructor-sidebar-bar" class="hidden p-3 bg-slate-50 border-t border-slate-200">
+                    <button onclick="confirmResetDemo()" class="w-full py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-rotate"></i> Reset / Seed Demo Data
+                    </button>
+                </div>
+            </aside>
+
+            <!-- Main Panel -->
+            <main class="flex-1 min-w-0 p-3 sm:p-5 overflow-y-auto">
+                <!-- VIEW: PATIENT CHART -->
+                <section id="view-chart" class="space-y-4">
+                    <!-- Selected Patient Banner -->
+                    <div id="patient-header-card" class="bg-white rounded-xl border border-slate-300 shadow-xs p-4"></div>
+
+                    <!-- 5-Stage Clinical Workflow Stepper -->
+                    <div id="workflow-stepper" class="bg-white rounded-xl border border-slate-300 shadow-xs p-3 overflow-x-auto"></div>
+
+                    <!-- Chart Sub-Tabs -->
+                    <div id="chart-subtabs" class="flex flex-wrap items-center gap-1.5 border-b border-slate-300 pb-2">
+                        <button onclick="switchChartTab('overview')" data-tab="overview" class="chart-tab-btn px-3.5 py-2 rounded-lg text-xs font-bold transition">
+                            <i class="fa-solid fa-heart-pulse mr-1"></i> Overview &amp; Vitals
+                        </button>
+                        <button onclick="switchChartTab('notes')" data-tab="notes" class="chart-tab-btn px-3.5 py-2 rounded-lg text-xs font-bold transition">
+                            <i class="fa-solid fa-stethoscope mr-1"></i> Clinical Notes &amp; Diagnosis
+                        </button>
+                        <button onclick="switchChartTab('orders')" data-tab="orders" class="chart-tab-btn px-3.5 py-2 rounded-lg text-xs font-bold transition">
+                            <i class="fa-solid fa-flask mr-1"></i> Orders / Lab / Radiology
+                        </button>
+                        <button onclick="switchChartTab('meds')" data-tab="meds" class="chart-tab-btn px-3.5 py-2 rounded-lg text-xs font-bold transition">
+                            <i class="fa-solid fa-pills mr-1"></i> Prescriptions &amp; BCMA
+                        </button>
+                        <button onclick="switchChartTab('bedside')" data-tab="bedside" class="chart-tab-btn px-3.5 py-2 rounded-lg text-xs font-bold transition">
+                            <i class="fa-solid fa-bed-pulse mr-1"></i> Bedside View
+                        </button>
+                        <button onclick="switchChartTab('summary')" data-tab="summary" class="chart-tab-btn px-3.5 py-2 rounded-lg text-xs font-bold transition ml-auto">
+                            <i class="fa-solid fa-print mr-1"></i> Official Medical Summary
+                        </button>
+                    </div>
+
+                    <!-- Tab Content Container -->
+                    <div id="chart-tab-content"></div>
+                </section>
+
+                <!-- VIEW: LAB QUEUE (MEDTECH) -->
+                <section id="view-lab_queue" class="hidden space-y-4">
+                    <div class="bg-white rounded-xl border border-slate-300 shadow-xs p-5">
+                        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                            <div>
+                                <h2 class="text-lg font-extrabold text-slate-900"><i class="fa-solid fa-vial text-[#0f766e] mr-2"></i>Laboratory Orders Queue (MedTech)</h2>
+                                <p class="text-xs text-slate-500">Live pending and completed lab orders across all patients in this simulation room.</p>
+                            </div>
+                        </div>
+                        <div id="lab-queue-table" class="overflow-x-auto"></div>
+                    </div>
+                </section>
+
+                <!-- VIEW: RADIOLOGY QUEUE (RADTECH) -->
+                <section id="view-rad_queue" class="hidden space-y-4">
+                    <div class="bg-white rounded-xl border border-slate-300 shadow-xs p-5">
+                        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                            <div>
+                                <h2 class="text-lg font-extrabold text-slate-900"><i class="fa-solid fa-x-ray text-[#0f766e] mr-2"></i>Radiology &amp; Imaging Queue (RadTech)</h2>
+                                <p class="text-xs text-slate-500">Upload teaching X-ray files or generate realistic built-in simulated radiograph presets.</p>
+                            </div>
+                        </div>
+                        <div id="rad-queue-table" class="overflow-x-auto"></div>
+                    </div>
+                </section>
+
+                <!-- VIEW: AUDIT TRAIL -->
+                <section id="view-audit" class="hidden space-y-4">
+                    <div class="bg-white rounded-xl border border-slate-300 shadow-xs p-5">
+                        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                            <div>
+                                <h2 class="text-lg font-extrabold text-slate-900"><i class="fa-solid fa-clipboard-list text-[#0f766e] mr-2"></i>Live System Audit Trail</h2>
+                                <p class="text-xs text-slate-500">Real-time chronological record of all logins, entries, orders, results, CDS overrides, and prints.</p>
+                            </div>
+                            <button onclick="confirmResetDemo()" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition no-print" id="btn-audit-reset">
+                                <i class="fa-solid fa-rotate mr-1"></i> Reset / Re-seed Room
+                            </button>
+                        </div>
+                        <div id="audit-trail-table" class="overflow-x-auto"></div>
+                    </div>
+                </section>
+            </main>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- JAVASCRIPT APPLICATION & FIREBASE REAL-TIME ENGINE        -->
+    <!-- ========================================================= -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import {
+            getFirestore, collection, doc, setDoc, addDoc, updateDoc, deleteDoc,
+            onSnapshot, getDocs
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ---------------------------------------------------------
+        // ROLE DEFINITIONS
+        // ---------------------------------------------------------
+        const ROLES = [
+            { id: 'frontdesk', label: 'Front Desk / Intake', short: 'Intake', icon: 'fa-solid fa-id-card-clip', color: 'bg-sky-600', desc: 'Register synthetic patients, check-in, update queue status.' },
+            { id: 'nurse', label: 'Nurse', short: 'Nurse', icon: 'fa-solid fa-user-nurse', color: 'bg-emerald-600', desc: 'Record vitals, allergies, head-to-toe assessment, BCMA medication log.' },
+            { id: 'doctor', label: 'Doctor / MD', short: 'MD', icon: 'fa-solid fa-user-doctor', color: 'bg-[#0f766e]', desc: 'Write SOAP notes, diagnosis, CPOE Lab/X-Ray orders, Rx with CDS safety.' },
+            { id: 'medtech', label: 'MedTech / Lab', short: 'MedTech', icon: 'fa-solid fa-microscope', color: 'bg-indigo-600', desc: 'View live Lab Queue, enter findings, normal ranges, and release results.' },
+            { id: 'radtech', label: 'RadTech / Radiology', short: 'RadTech', icon: 'fa-solid fa-x-ray', color: 'bg-slate-800', desc: 'Fulfill imaging orders, upload X-rays or use built-in canvas presets.' },
+            { id: 'instructor', label: 'Instructor / Observer', short: 'Instructor', icon: 'fa-solid fa-chalkboard-user', color: 'bg-amber-600', desc: 'Read-all oversight, live Audit Trail monitoring, Reset/Seed Demo Scenario.' }
+        ];
+
+        // ---------------------------------------------------------
+        // APPLICATION STATE
+        // ---------------------------------------------------------
+        const state = {
+            appId: typeof __app_id !== 'undefined' ? __app_id : 'cliniccare-sim-default',
+            db: null,
+            auth: null,
+            user: null,
+            usingFirebase: false,
+            broadcastChannel: null,
+            roomCode: 'SIM-101',
+            displayName: '',
+            role: 'doctor',
+            selectedLobbyRole: 'doctor',
+            selectedPatientId: null,
+            mainView: 'chart',
+            chartTab: 'overview',
+            patients: [],
+            orders: [],
+            notes: [],
+            meds: [],
+            audits: [],
+            presence: [],
+            notifications: [],
+            lastReadNotifCount: 0,
+            lightbox: { zoom: 100, brightness: 100, contrast: 100, invert: false },
+            heartbeatTimer: null,
+            unsubscribers: [],
+            _initPromise: null,
+            _fallbackNotified: false,
+            _seeding: false
+        };
+
+        // ---------------------------------------------------------
+        // SYNTHETIC X-RAY CANVAS GENERATOR (4 BUILT-IN PRESETS)
+        // ---------------------------------------------------------
+        window.generateSimulatedXray = function(presetKey, patientLabel = 'SYNTHETIC SIM') {
+            const canvas = document.createElement('canvas');
+            canvas.width = 640;
+            canvas.height = 520;
+            const ctx = canvas.getContext('2d');
+
+            // Dark radiograph background
+            const bgGrad = ctx.createRadialGradient(320, 260, 40, 320, 260, 380);
+            bgGrad.addColorStop(0, '#1e293b');
+            bgGrad.addColorStop(0.6, '#090d16');
+            bgGrad.addColorStop(1, '#020617');
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, 640, 520);
+
+            // Subtle film noise
+            for (let i = 0; i < 2400; i++) {
+                ctx.fillStyle = `rgba(255,255,255,${Math.random() * 0.035})`;
+                ctx.fillRect(Math.random() * 640, Math.random() * 520, 1.5, 1.5);
+            }
+
+            ctx.save();
+            ctx.strokeStyle = 'rgba(226,232,240,0.75)';
+            ctx.fillStyle = 'rgba(203,213,225,0.22)';
+
+            if (presetKey === 'abdomen') {
+                // Soft abdomen contour
+                ctx.beginPath();
+                ctx.ellipse(320, 270, 210, 225, 0, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(148,163,184,0.12)';
+                ctx.fill();
+
+                // Lumbar spine vertebrae
+                for (let i = 0; i < 6; i++) {
+                    const y = 75 + i * 48;
+                    ctx.fillStyle = 'rgba(226,232,240,0.52)';
+                    ctx.beginPath();
+                    ctx.roundRect(290, y, 60, 34, 8);
+                    ctx.fill();
+                    // Spinous process
+                    ctx.fillStyle = 'rgba(241,245,249,0.7)';
+                    ctx.beginPath();
+                    ctx.roundRect(312, y + 6, 16, 22, 4);
+                    ctx.fill();
+                    // Transverse processes
+                    ctx.fillStyle = 'rgba(203,213,225,0.35)';
+                    ctx.fillRect(262, y + 10, 28, 12);
+                    ctx.fillRect(350, y + 10, 28, 12);
+                }
+
+                // Pelvis wings
+                ctx.fillStyle = 'rgba(226,232,240,0.34)';
+                ctx.beginPath();
+                ctx.ellipse(215, 405, 85, 65, -0.35, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.ellipse(425, 405, 85, 65, 0.35, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Lower ribs
+                ctx.lineWidth = 10;
+                ctx.strokeStyle = 'rgba(226,232,240,0.35)';
+                for (let r = 0; r < 3; r++) {
+                    ctx.beginPath();
+                    ctx.arc(320, 40 + r * 35, 190 - r * 12, 0.15 * Math.PI, 0.38 * Math.PI);
+                    ctx.stroke();
+                    ctx.beginPath();
+                    ctx.arc(320, 40 + r * 35, 190 - r * 12, 0.62 * Math.PI, 0.85 * Math.PI);
+                    ctx.stroke();
+                }
+
+                // Radiopaque metallic foreign body marker in RUQ
+                ctx.save();
+                ctx.translate(225, 145);
+                ctx.rotate(0.28);
+                ctx.shadowColor = '#ffffff';
+                ctx.shadowBlur = 12;
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.roundRect(-24, -7, 48, 14, 7);
+                ctx.fill();
+                ctx.restore();
+
+                // Subtle marker annotation
+                ctx.fillStyle = 'rgba(248,250,252,0.85)';
+                ctx.font = 'bold 12px monospace';
+                ctx.fillText('R', 40, 60);
+                ctx.fillText('ABDOMEN AP', 40, 485);
+            } else if (presetKey === 'skull') {
+                // Cranium vault
+                ctx.fillStyle = 'rgba(226,232,240,0.22)';
+                ctx.beginPath();
+                ctx.ellipse(320, 235, 145, 175, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.lineWidth = 14;
+                ctx.strokeStyle = 'rgba(241,245,249,0.58)';
+                ctx.stroke();
+
+                // Inner table
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+                ctx.beginPath();
+                ctx.ellipse(320, 235, 130, 160, 0, 0, Math.PI * 2);
+                ctx.stroke();
+
+                // Orbits
+                ctx.fillStyle = 'rgba(15,23,42,0.75)';
+                ctx.beginPath();
+                ctx.ellipse(260, 240, 34, 28, 0.1, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.ellipse(380, 240, 34, 28, -0.1, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Nasal septum
+                ctx.fillStyle = 'rgba(241,245,249,0.45)';
+                ctx.beginPath();
+                ctx.moveTo(320, 250);
+                ctx.lineTo(300, 315);
+                ctx.lineTo(340, 315);
+                ctx.closePath();
+                ctx.fill();
+
+                // Mandible
+                ctx.lineWidth = 12;
+                ctx.strokeStyle = 'rgba(226,232,240,0.5)';
+                ctx.beginPath();
+                ctx.arc(320, 330, 85, 0.18 * Math.PI, 0.82 * Math.PI);
+                ctx.stroke();
+
+                ctx.fillStyle = 'rgba(248,250,252,0.85)';
+                ctx.font = 'bold 12px monospace';
+                ctx.fillText('SKULL AP / LAT SIM', 40, 485);
+            } else if (presetKey === 'humerus') {
+                // Shoulder scapula & clavicle
+                ctx.lineWidth = 16;
+                ctx.strokeStyle = 'rgba(226,232,240,0.45)';
+                ctx.beginPath();
+                ctx.moveTo(150, 95);
+                ctx.lineTo(350, 118);
+                ctx.stroke();
+
+                // Humeral head & proximal shaft
+                ctx.fillStyle = 'rgba(241,245,249,0.6)';
+                ctx.beginPath();
+                ctx.arc(345, 145, 36, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.save();
+                ctx.translate(345, 165);
+                ctx.rotate(0.08);
+                ctx.fillStyle = 'rgba(226,232,240,0.68)';
+                ctx.fillRect(-18, 0, 36, 110);
+                ctx.restore();
+
+                // Fracture gap (displaced mid-shaft)
+                ctx.save();
+                ctx.translate(375, 290);
+                ctx.rotate(-0.18);
+                ctx.fillStyle = 'rgba(226,232,240,0.68)';
+                ctx.fillRect(-18, 0, 36, 145);
+                ctx.restore();
+
+                // Highlight arrow near fracture
+                ctx.strokeStyle = 'rgba(248,113,113,0.9)';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(435, 265);
+                ctx.lineTo(390, 282);
+                ctx.stroke();
+
+                ctx.fillStyle = 'rgba(248,250,252,0.85)';
+                ctx.font = 'bold 12px monospace';
+                ctx.fillText('L', 580, 60);
+                ctx.fillText('LEFT HUMERUS AP — FRACTURE SIM', 40, 485);
+            } else {
+                // Chest PA
+                // Lung fields (darker)
+                ctx.fillStyle = 'rgba(2,6,23,0.72)';
+                ctx.beginPath();
+                ctx.ellipse(245, 240, 82, 130, 0.12, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.ellipse(395, 240, 82, 130, -0.12, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Ribcage arches
+                ctx.lineWidth = 9;
+                ctx.strokeStyle = 'rgba(226,232,240,0.34)';
+                for (let i = 0; i < 7; i++) {
+                    const y = 115 + i * 32;
+                    ctx.beginPath();
+                    ctx.ellipse(320, y, 165 + Math.sin(i * 0.4) * 18, 22, 0, Math.PI, 0, true);
+                    ctx.stroke();
+                }
+
+                // Heart silhouette
+                ctx.fillStyle = 'rgba(203,213,225,0.45)';
+                ctx.beginPath();
+                ctx.ellipse(340, 290, 58, 72, -0.2, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Trachea & spine
+                ctx.fillStyle = 'rgba(241,245,249,0.5)';
+                ctx.fillRect(306, 55, 28, 340);
+
+                // Clavicles
+                ctx.lineWidth = 10;
+                ctx.strokeStyle = 'rgba(241,245,249,0.55)';
+                ctx.beginPath();
+                ctx.moveTo(155, 118);
+                ctx.lineTo(310, 102);
+                ctx.moveTo(485, 118);
+                ctx.lineTo(330, 102);
+                ctx.stroke();
+
+                ctx.fillStyle = 'rgba(248,250,252,0.85)';
+                ctx.font = 'bold 12px monospace';
+                ctx.fillText('CHEST PA SIM', 40, 485);
+            }
+
+            ctx.restore();
+
+            // Corner stamp
+            ctx.fillStyle = 'rgba(20,184,166,0.9)';
+            ctx.font = 'bold 11px monospace';
+            ctx.fillText(`CLINICCARE SIM | ${patientLabel}`, 40, 32);
+            ctx.fillStyle = 'rgba(248,250,252,0.5)';
+            ctx.font = '10px monospace';
+            ctx.fillText('SYNTHETIC TRAINING IMAGE — DO NOT USE FOR DIAGNOSIS', 300, 485);
+
+            return canvas.toDataURL('image/jpeg', 0.82);
+        };
+
+        // ---------------------------------------------------------
+        // SEED DATA GENERATOR
+        // ---------------------------------------------------------
+        function buildSeedData(roomCode) {
+            const now = new Date().toISOString();
+            const patients = [
+                {
+                    id: 'PT-0001', roomCode, fullName: 'John Doe', age: 34, sex: 'Male', bloodType: 'O+',
+                    dob: '1992-05-14', contact: '0917-555-0101', address: '123 Mango Ave, Cebu City',
+                    emergencyContact: 'Jane Doe (Spouse) — 0917-555-0199',
+                    allergies: 'Penicillin', status: 'Pending Lab/Rad', workflowStage: 4,
+                    chiefComplaint: 'Acute right upper quadrant abdominal pain post-incident.',
+                    vitals: { bp: '128/82', hr: '94', rr: '20', temp: '37.2', spo2: '98', pain: '7/10', updatedAt: now, updatedBy: 'Nurse Ana' },
+                    assessment: 'Alert and oriented x3. Guarding and tenderness noted in RUQ. Bowel sounds hypoactive.'
+                },
+                {
+                    id: 'PT-0002', roomCode, fullName: 'Maria Santos', age: 55, sex: 'Female', bloodType: 'A+',
+                    dob: '1971-08-22', contact: '0918-555-0202', address: '45 Osmeña Blvd, Mandaue',
+                    emergencyContact: 'Carlos Santos (Son) — 0918-555-0288',
+                    allergies: 'Aspirin', status: 'In Triage', workflowStage: 2,
+                    chiefComplaint: 'Chest discomfort & hypertension follow-up.',
+                    vitals: { bp: '164/98', hr: '88', rr: '18', temp: '36.8', spo2: '97', pain: '4/10', updatedAt: now, updatedBy: 'Nurse Ana' },
+                    assessment: 'Mild chest tightness radiating to left shoulder. No peripheral edema. Regular rhythm.'
+                },
+                {
+                    id: 'PT-0003', roomCode, fullName: 'Baby Mateo Cruz', age: 2, sex: 'Male', bloodType: 'B+',
+                    dob: '2024-03-10', contact: '0919-555-0303', address: '88 Banilad Rd, Cebu City',
+                    emergencyContact: 'Elena Cruz (Mother) — 0919-555-0377',
+                    allergies: 'None Known', status: 'Waiting', workflowStage: 1,
+                    chiefComplaint: 'Cranial evaluation / developmental check.',
+                    vitals: { bp: '92/60', hr: '112', rr: '24', temp: '36.7', spo2: '99', pain: '0/10', updatedAt: now, updatedBy: 'Front Desk' },
+                    assessment: 'Active, playful toddler. Anterior fontanelle closed appropriately.'
+                },
+                {
+                    id: 'PT-0004', roomCode, fullName: 'Pedro Reyes', age: 28, sex: 'Male', bloodType: 'AB+',
+                    dob: '1998-11-02', contact: '0920-555-0404', address: '17 Lahug St, Cebu City',
+                    emergencyContact: 'Marco Reyes (Brother) — 0920-555-0466',
+                    allergies: 'NSAIDs', status: 'Pending Lab/Rad', workflowStage: 4,
+                    chiefComplaint: 'Severe left arm pain after fall.',
+                    vitals: { bp: '134/86', hr: '102', rr: '20', temp: '36.9', spo2: '99', pain: '8/10', updatedAt: now, updatedBy: 'Nurse Ana' },
+                    assessment: 'Swelling and visible deformity over left mid-humerus. Distal radial pulse intact.'
+                }
+            ];
+
+            const notes = [
+                {
+                    roomCode, patientId: 'PT-0001', date: now, author: 'Dr. Reyes (MD)',
+                    chiefComplaint: 'Acute RUQ abdominal pain post-incident.',
+                    soap: 'S: Acute RUQ pain after blunt incident.\nO: Tender RUQ, guarding present. Vitals stable.\nA: Rule out retained foreign body vs visceral injury.\nP: Order Abdomen AP X-Ray, CBC, analgesics.',
+                    primaryDiagnosis: 'Right Upper Quadrant Abdominal Pain — Rule Out Foreign Body',
+                    secondaryDiagnosis: 'Blunt Abdominal Trauma (Suspected)',
+                    doctorsNotes: 'Keep NPO pending imaging and surgical evaluation.'
+                },
+                {
+                    roomCode, patientId: 'PT-0002', date: now, author: 'Dr. Reyes (MD)',
+                    chiefComplaint: 'Chest discomfort & hypertension follow-up.',
+                    soap: 'S: Intermittent pressure-like chest discomfort.\nO: BP 164/98, HR 88.\nA: Uncontrolled hypertension, rule out acute coronary syndrome.\nP: Order Troponin-I & ECG.',
+                    primaryDiagnosis: 'Hypertension, Uncontrolled; Chest Pain Observation',
+                    secondaryDiagnosis: 'Aspirin Allergy (Avoid Aspirin)',
+                    doctorsNotes: 'Monitor BP every 30 mins. Avoid Aspirin.'
+                }
+            ];
+
+            const orders = [
+                {
+                    roomCode, patientId: 'PT-0001', type: 'lab', name: 'CBC (Complete Blood Count)',
+                    region: '', modality: 'Lab', status: 'Completed', resultStatus: 'Abnormal',
+                    resultFindings: 'WBC 12.8 x10^9/L (Elevated), Hgb 13.8 g/dL, Plt 260 x10^9/L',
+                    normalRange: 'WBC: 4.5-11.0 | Hgb: 13.5-17.5', orderedBy: 'Dr. Reyes', fulfilledBy: 'MedTech Liza',
+                    date: now, completedAt: now
+                },
+                {
+                    roomCode, patientId: 'PT-0001', type: 'imaging', name: 'Abdomen AP X-Ray — Rule out foreign body',
+                    region: 'Abdomen', modality: 'X-Ray', status: 'Pending', resultStatus: 'Pending',
+                    resultFindings: '', techNotes: '', imageData: '',
+                    orderedBy: 'Dr. Reyes', fulfilledBy: '', date: now, completedAt: ''
+                },
+                {
+                    roomCode, patientId: 'PT-0001', type: 'imaging', name: 'Baseline Abdomen AP X-Ray (Simulation)',
+                    region: 'Abdomen', modality: 'X-Ray', status: 'Completed', resultStatus: 'Abnormal',
+                    resultFindings: 'Radiopaque metallic foreign body marker visualized projecting over the right upper quadrant (RUQ). Spine and pelvic structures intact.',
+                    techNotes: 'AP supine projection, adequate exposure. Synthetic training radiograph.',
+                    imageData: window.generateSimulatedXray('abdomen', 'John Doe #PT-0001'),
+                    orderedBy: 'Dr. Reyes', fulfilledBy: 'RadTech Carlo', date: now, completedAt: now
+                },
+                {
+                    roomCode, patientId: 'PT-0002', type: 'lab', name: 'ECG / Troponin-I Cardiac Panel',
+                    region: '', modality: 'Lab', status: 'Pending', resultStatus: 'Pending',
+                    resultFindings: '', normalRange: 'Troponin-I: < 0.04 ng/mL',
+                    orderedBy: 'Dr. Reyes', fulfilledBy: '', date: now, completedAt: ''
+                },
+                {
+                    roomCode, patientId: 'PT-0004', type: 'imaging', name: 'Left Humerus AP/Lat X-Ray',
+                    region: 'Left Humerus/Shoulder', modality: 'X-Ray', status: 'Pending', resultStatus: 'Pending',
+                    resultFindings: '', techNotes: '', imageData: '',
+                    orderedBy: 'Dr. Reyes', fulfilledBy: '', date: now, completedAt: ''
+                }
+            ];
+
+            const meds = [
+                {
+                    roomCode, patientId: 'PT-0001', medicine: 'Acetaminophen', dosage: '500 mg',
+                    frequency: 'Every 6 hrs PRN', duration: '3 days', instructions: 'For mild-to-moderate pain. Monitor fever.',
+                    prescribedBy: 'Dr. Reyes', administered: false, administeredAt: '', administeredBy: '', overrideReason: ''
+                },
+                {
+                    roomCode, patientId: 'PT-0002', medicine: 'Amlodipine', dosage: '5 mg',
+                    frequency: 'Once daily', duration: '30 days', instructions: 'Take in the morning with water.',
+                    prescribedBy: 'Dr. Reyes', administered: true, administeredAt: now, administeredBy: 'Nurse Ana', overrideReason: ''
+                }
+            ];
+
+            const audits = [
+                {
+                    roomCode, timestamp: now, userName: 'System', role: 'Instructor',
+                    patientId: 'ALL', category: 'SEED', details: `Room ${roomCode} initialized with 4 synthetic training patients.`
+                }
+            ];
+
+            return { patients, notes, orders, meds, audits };
+        }
+
+        // ---------------------------------------------------------
+        // FIREBASE INIT WITH GRACEFUL BROADCASTCHANNEL FALLBACK
+        // ---------------------------------------------------------
+        function isPermissionError(err) {
+            if (!err) return false;
+            const code = String(err.code || '').toLowerCase();
+            const msg = String(err.message || '').toLowerCase();
+            return code.includes('permission-denied') || msg.includes('missing or insufficient permissions') || msg.includes('permission');
+        }
+
+        function setupLocalChannel() {
+            if (state.broadcastChannel) return;
+            try {
+                state.broadcastChannel = new BroadcastChannel('cliniccare_sim_sync');
+                state.broadcastChannel.onmessage = (ev) => {
+                    if (ev.data && ev.data.roomCode === state.roomCode) {
+                        applyLocalSnapshot(ev.data.payload);
+                        if (ev.data.toast) showToast(ev.data.toast, 'info');
+                    }
+                };
+            } catch (e) {}
+        }
+
+        function getLocalStorageKey() {
+            return `cliniccare_sim_room_${state.roomCode}`;
+        }
+
+        function persistLocalState() {
+            try {
+                const payload = {
+                    patients: state.patients,
+                    orders: state.orders,
+                    notes: state.notes,
+                    meds: state.meds,
+                    audits: state.audits,
+                    notifications: state.notifications
+                };
+                localStorage.setItem(getLocalStorageKey(), JSON.stringify(payload));
+            } catch (e) {
+                console.warn('LocalStorage persist skipped:', e.message);
+            }
+        }
+
+        function loadLocalState() {
+            try {
+                const raw = localStorage.getItem(getLocalStorageKey());
+                if (!raw) return false;
+                const parsed = JSON.parse(raw);
+                if (parsed && Array.isArray(parsed.patients) && parsed.patients.length > 0) {
+                    state.patients = parsed.patients;
+                    state.orders = parsed.orders || [];
+                    state.notes = parsed.notes || [];
+                    state.meds = parsed.meds || [];
+                    state.audits = parsed.audits || [];
+                    state.notifications = parsed.notifications || [];
+                    if (!state.selectedPatientId || !state.patients.some(p => p.id === state.selectedPatientId)) {
+                        state.selectedPatientId = state.patients[0].id;
+                    }
+                    return true;
+                }
+            } catch (e) {}
+            return false;
+        }
+
+        function seedLocalMemory() {
+            const seed = buildSeedData(state.roomCode);
+            state.patients = seed.patients.map((p, i) => ({ _docId: `local-p-${Date.now()}-${i}`, ...p }));
+            state.orders = seed.orders.map((o, i) => ({ _docId: `local-o-${Date.now()}-${i}`, ...o }));
+            state.notes = seed.notes.map((n, i) => ({ _docId: `local-n-${Date.now()}-${i}`, ...n }));
+            state.meds = seed.meds.map((m, i) => ({ _docId: `local-m-${Date.now()}-${i}`, ...m }));
+            state.audits = seed.audits.map((a, i) => ({ _docId: `local-a-${Date.now()}-${i}`, ...a }));
+            state.notifications = [];
+            state.selectedPatientId = state.patients[0]?.id || null;
+            persistLocalState();
+        }
+
+        function fallbackToLocalMode(reason = '', showNotice = true, seedIfEmpty = true) {
+            state.unsubscribers.forEach(fn => {
+                try { fn(); } catch (e) {}
+            });
+            state.unsubscribers = [];
+            state.usingFirebase = false;
+            setupLocalChannel();
+
+            const dot = document.getElementById('lobby-sync-dot');
+            const text = document.getElementById('lobby-sync-text');
+            if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-sky-400';
+            if (text) text.textContent = 'Multi-Tab Sync Mode Ready';
+
+            const hdrBadge = document.getElementById('hdr-sync-badge');
+            if (hdrBadge) {
+                hdrBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span> Multi-Tab Sync';
+            }
+
+            if (seedIfEmpty && state.patients.length === 0) {
+                if (!loadLocalState()) {
+                    seedLocalMemory();
+                }
+            } else if (state.patients.length > 0 && !state.selectedPatientId) {
+                state.selectedPatientId = state.patients[0].id;
+            }
+
+            if (showNotice && !state._fallbackNotified) {
+                state._fallbackNotified = true;
+                showToast(reason || 'Cloud Firestore permissions unavailable. Switched to Multi-Tab Local Sync.', 'info');
+            }
+            if (seedIfEmpty) refreshUI();
+        }
+
+        async function initSyncEngine() {
+            const dot = document.getElementById('lobby-sync-dot');
+            const text = document.getElementById('lobby-sync-text');
+
+            try {
+                if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                    const config = JSON.parse(__firebase_config);
+                    const app = initializeApp(config);
+                    state.auth = getAuth(app);
+                    state.db = getFirestore(app);
+
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        try {
+                            await signInWithCustomToken(state.auth, __initial_auth_token);
+                        } catch (tokenErr) {
+                            console.warn('Custom token sign-in failed, falling back to anonymous:', tokenErr);
+                            await signInAnonymously(state.auth);
+                        }
+                    } else {
+                        await signInAnonymously(state.auth);
+                    }
+
+                    state.user = state.auth.currentUser || await new Promise((resolve) => {
+                        const unsub = onAuthStateChanged(state.auth, (u) => {
+                            if (u) {
+                                unsub();
+                                resolve(u);
+                            }
+                        });
+                        setTimeout(() => {
+                            unsub();
+                            resolve(state.auth.currentUser);
+                        }, 4000);
+                    });
+
+                    if (!state.user) throw new Error('Firebase authentication returned no user.');
+                    await state.user.getIdToken();
+
+                    state.usingFirebase = true;
+                    dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+                    text.textContent = 'Firebase Cloud Sync Ready';
+                    return;
+                }
+            } catch (err) {
+                console.warn('Firebase init fallback to local BroadcastChannel:', err);
+            }
+
+            // Fallback multi-tab BroadcastChannel + localStorage sync
+            fallbackToLocalMode('', false, false);
+        }
+
+        function getCol(name) {
+            return collection(state.db, 'artifacts', state.appId, 'public', 'data', name);
+        }
+
+        function broadcastLocal(toastMsg = '') {
+            if (state.broadcastChannel) {
+                try {
+                    state.broadcastChannel.postMessage({
+                        roomCode: state.roomCode,
+                        toast: toastMsg,
+                        payload: {
+                            patients: state.patients, orders: state.orders, notes: state.notes,
+                            meds: state.meds, audits: state.audits, notifications: state.notifications
+                        }
+                    });
+                } catch (e) {}
+            }
+        }
+
+        function applyLocalSnapshot(p) {
+            if (!p) return;
+            state.patients = p.patients || [];
+            state.orders = p.orders || [];
+            state.notes = p.notes || [];
+            state.meds = p.meds || [];
+            state.audits = p.audits || [];
+            state.notifications = p.notifications || [];
+            if (!state.selectedPatientId && state.patients.length > 0) {
+                state.selectedPatientId = state.patients[0].id;
+            }
+            refreshUI();
+        }
+
+        // ---------------------------------------------------------
+        // FIRESTORE REAL-TIME LISTENERS
+        // ---------------------------------------------------------
+        async function subscribeRoom() {
+            // Unsubscribe old listeners
+            state.unsubscribers.forEach(fn => {
+                try { fn(); } catch (e) {}
+            });
+            state.unsubscribers = [];
+
+            if (state.usingFirebase && state.user) {
+                const listenCol = (colName, stateKey, onLoaded) => {
+                    const unsub = onSnapshot(getCol(colName), (snap) => {
+                        const rows = [];
+                        snap.forEach(d => {
+                            const data = d.data();
+                            if (data.roomCode === state.roomCode) {
+                                rows.push({ _docId: d.id, ...data });
+                            }
+                        });
+                        state[stateKey] = rows;
+                        if (onLoaded) onLoaded(rows);
+                        refreshUI();
+                    }, (err) => {
+                        console.error(`Snapshot error on ${colName}:`, err);
+                        if (isPermissionError(err)) {
+                            fallbackToLocalMode('Firestore permission denied. Switched to Multi-Tab Local Sync.');
+                        }
+                    });
+                    state.unsubscribers.push(unsub);
+                };
+
+                listenCol('sim_patients', 'patients', (rows) => {
+                    if (rows.length === 0 && !state._seeding) {
+                        seedRoomData().catch(err => console.warn('Background seed error:', err));
+                    } else if (!state.selectedPatientId && rows.length > 0) {
+                        state.selectedPatientId = rows.sort((a, b) => a.id.localeCompare(b.id))[0].id;
+                    }
+                });
+                listenCol('sim_orders', 'orders');
+                listenCol('sim_notes', 'notes');
+                listenCol('sim_meds', 'meds');
+                listenCol('sim_audit', 'audits');
+                listenCol('sim_presence', 'presence');
+                listenCol('sim_notifications', 'notifications', (rows) => {
+                    if (rows.length > state.lastReadNotifCount) {
+                        const newest = rows.sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''))[0];
+                        if (newest && newest.author !== state.displayName && state.lastReadNotifCount > 0) {
+                            showToast(newest.message, 'info');
+                        }
+                    }
+                });
+            } else {
+                // Local load or seed if empty
+                if (!loadLocalState()) {
+                    seedLocalMemory();
+                }
+                refreshUI();
+            }
+
+            startHeartbeat();
+        }
+
+        async function seedRoomData() {
+            if (state._seeding) return;
+            state._seeding = true;
+            try {
+                const seed = buildSeedData(state.roomCode);
+                if (state.usingFirebase && state.user) {
+                    for (const p of seed.patients) await addDoc(getCol('sim_patients'), p);
+                    for (const o of seed.orders) await addDoc(getCol('sim_orders'), o);
+                    for (const n of seed.notes) await addDoc(getCol('sim_notes'), n);
+                    for (const m of seed.meds) await addDoc(getCol('sim_meds'), m);
+                    for (const a of seed.audits) await addDoc(getCol('sim_audit'), a);
+                } else {
+                    seedLocalMemory();
+                    broadcastLocal('Room demo data reset.');
+                    refreshUI();
+                }
+            } catch (err) {
+                console.warn('Firestore seed error:', err);
+                if (isPermissionError(err)) {
+                    fallbackToLocalMode('Firestore write denied. Demo data loaded in Multi-Tab Local Sync.');
+                } else {
+                    showToast('Could not seed cloud room; loaded locally.', 'error');
+                    seedLocalMemory();
+                    refreshUI();
+                }
+            } finally {
+                state._seeding = false;
+            }
+        }
+
+        window.confirmResetDemo = function() {
+            openModal('Reset / Seed Demo Scenario', `
+                <p class="text-sm text-slate-600 mb-4">This will replace all patients, orders, notes, and prescriptions in room <strong>${escapeHtml(state.roomCode)}</strong> with the default 4 synthetic demo cases.</p>
+                <div class="flex justify-end gap-2">
+                    <button onclick="closeModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold">Cancel</button>
+                    <button onclick="executeResetDemo()" class="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold">Yes, Reset Room</button>
+                </div>
+            `);
+        };
+
+        window.executeResetDemo = async function() {
+            closeModal();
+            showToast('Resetting room demo data...', 'info');
+            if (state.usingFirebase && state.user) {
+                try {
+                    const cols = ['sim_patients', 'sim_orders', 'sim_notes', 'sim_meds', 'sim_notifications'];
+                    for (const c of cols) {
+                        const snap = await getDocs(getCol(c));
+                        for (const d of snap.docs) {
+                            if (d.data().roomCode === state.roomCode) {
+                                await deleteDoc(doc(state.db, 'artifacts', state.appId, 'public', 'data', c, d.id));
+                            }
+                        }
+                    }
+                } catch (err) {
+                    console.warn('Firestore reset error:', err);
+                    if (isPermissionError(err)) {
+                        fallbackToLocalMode('Firestore permission denied. Resetting room in Multi-Tab Local Sync.');
+                    } else {
+                        showToast('Reset error: ' + err.message, 'error');
+                        return;
+                    }
+                }
+            }
+            await seedRoomData();
+            await logAudit('ALL', 'RESET', 'Instructor reset room to default synthetic demo scenario.');
+            showToast('Room reset complete!', 'success');
+        };
+
+        // ---------------------------------------------------------
+        // DATA WRITE HELPERS
+        // ---------------------------------------------------------
+        function localAdd(colName, data) {
+            const keyMap = {
+                sim_patients: 'patients', sim_orders: 'orders', sim_notes: 'notes',
+                sim_meds: 'meds', sim_audit: 'audits', sim_notifications: 'notifications'
+            };
+            const arrKey = keyMap[colName];
+            if (arrKey) {
+                state[arrKey].unshift({ _docId: `local-${Date.now()}-${Math.random()}`, ...data });
+                persistLocalState();
+                broadcastLocal();
+                refreshUI();
+            }
+        }
+
+        async function dbAdd(colName, data) {
+            if (state.usingFirebase && state.user) {
+                try {
+                    await addDoc(getCol(colName), data);
+                    return;
+                } catch (err) {
+                    console.warn(`Firestore addDoc failed on ${colName}:`, err);
+                    if (isPermissionError(err)) {
+                        fallbackToLocalMode('Firestore write denied. Switched to Multi-Tab Local Sync.');
+                    } else {
+                        showToast('Cloud save failed; saved locally instead.', 'error');
+                    }
+                }
+            }
+            localAdd(colName, data);
+        }
+
+        function localUpdate(colName, docId, updates) {
+            const keyMap = {
+                sim_patients: 'patients', sim_orders: 'orders', sim_notes: 'notes', sim_meds: 'meds'
+            };
+            const arrKey = keyMap[colName];
+            if (arrKey) {
+                const idx = state[arrKey].findIndex(x => x._docId === docId);
+                if (idx !== -1) state[arrKey][idx] = { ...state[arrKey][idx], ...updates };
+                persistLocalState();
+                broadcastLocal();
+                refreshUI();
+            }
+        }
+
+        async function dbUpdate(colName, docId, updates) {
+            if (state.usingFirebase && state.user && !String(docId).startsWith('local-')) {
+                try {
+                    await updateDoc(doc(state.db, 'artifacts', state.appId, 'public', 'data', colName, docId), updates);
+                    return;
+                } catch (err) {
+                    console.warn(`Firestore updateDoc failed on ${colName}:`, err);
+                    if (isPermissionError(err)) {
+                        fallbackToLocalMode('Firestore update denied. Switched to Multi-Tab Local Sync.');
+                    } else {
+                        showToast('Cloud update failed; applied locally instead.', 'error');
+                    }
+                }
+            }
+            localUpdate(colName, docId, updates);
+        }
+
+        async function logAudit(patientId, category, details) {
+            const roleObj = ROLES.find(r => r.id === state.role);
+            await dbAdd('sim_audit', {
+                roomCode: state.roomCode,
+                timestamp: new Date().toISOString(),
+                userName: state.displayName,
+                role: roleObj ? roleObj.short : state.role,
+                patientId,
+                category,
+                details
+            });
+        }
+
+        async function pushNotification(message) {
+            await dbAdd('sim_notifications', {
+                roomCode: state.roomCode,
+                timestamp: new Date().toISOString(),
+                author: state.displayName,
+                role: state.role,
+                message
+            });
+        }
+
+        function startHeartbeat() {
+            if (state.heartbeatTimer) clearInterval(state.heartbeatTimer);
+            const beat = async () => {
+                if (!state.displayName) return;
+                const roleObj = ROLES.find(r => r.id === state.role);
+                const payload = {
+                    roomCode: state.roomCode,
+                    userName: state.displayName,
+                    role: roleObj ? roleObj.short : state.role,
+                    lastSeen: Date.now()
+                };
+                if (state.usingFirebase && state.user) {
+                    try {
+                        const pId = `${state.roomCode}_${state.user.uid}`.replace(/[^a-zA-Z0-9_-]/g, '');
+                        await setDoc(doc(state.db, 'artifacts', state.appId, 'public', 'data', 'sim_presence', pId), payload);
+                        return;
+                    } catch (err) {
+                        console.warn('Heartbeat setDoc failed:', err);
+                        if (isPermissionError(err)) {
+                            fallbackToLocalMode('Firestore permissions restricted. Switched to Multi-Tab Local Sync.');
+                        }
+                    }
+                }
+                state.presence = [payload];
+                renderHeaderPresence();
+            };
+            beat();
+            state.heartbeatTimer = setInterval(beat, 15000);
+        }
+
+        // ---------------------------------------------------------
+        // LOBBY & ROLE SWITCHING
+        // ---------------------------------------------------------
+        function renderLobbyRoles() {
+            const container = document.getElementById('lobby-role-cards');
+            container.innerHTML = ROLES.map(r => {
+                const active = state.selectedLobbyRole === r.id;
+                return `
+                    <button onclick="selectLobbyRole('${r.id}')" class="text-left p-4 rounded-xl border-2 transition flex items-start gap-3 ${active ? 'border-[#0f766e] bg-teal-50/70 shadow-sm' : 'border-slate-200 bg-white hover:border-slate-300'}">
+                        <div class="w-10 h-10 rounded-lg ${r.color} text-white flex items-center justify-center shrink-0 text-base">
+                            <i class="${r.icon}"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <div class="font-bold text-sm text-slate-900 flex items-center gap-1.5">
+                                ${r.label}
+                                ${active ? '<i class="fa-solid fa-circle-check text-[#0f766e] text-xs"></i>' : ''}
+                            </div>
+                            <p class="text-xs text-slate-500 mt-0.5 leading-snug">${r.desc}</p>
+                        </div>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        window.selectLobbyRole = function(roleId) {
+            state.selectedLobbyRole = roleId;
+            renderLobbyRoles();
+        };
+
+        window.enterSimulation = async function() {
+            if (state._initPromise) {
+                try { await state._initPromise; } catch (e) {}
+            }
+            const nameInput = document.getElementById('lobby-name').value.trim();
+            const roomInput = document.getElementById('lobby-room').value.trim().toUpperCase() || 'SIM-101';
+            const roomChanged = roomInput !== state.roomCode;
+            const roleObj = ROLES.find(r => r.id === state.selectedLobbyRole);
+            state.displayName = nameInput || `${roleObj.short} User`;
+            state.roomCode = roomInput;
+            state.role = state.selectedLobbyRole;
+
+            if (roomChanged) {
+                state.selectedPatientId = null;
+                state.patients = [];
+                state.orders = [];
+                state.notes = [];
+                state.meds = [];
+                state.audits = [];
+                state.notifications = [];
+            }
+
+            document.getElementById('lobby-screen').classList.add('hidden');
+            document.getElementById('app-shell').classList.remove('hidden');
+            document.getElementById('app-shell').classList.add('flex');
+
+            document.getElementById('hdr-room-badge').textContent = state.roomCode;
+            document.getElementById('hdr-user-name').textContent = state.displayName;
+            document.getElementById('hdr-user-role').textContent = roleObj.label;
+            document.getElementById('hdr-role-icon').innerHTML = `<i class="${roleObj.icon}"></i>`;
+            document.getElementById('hdr-sync-badge').innerHTML = state.usingFirebase
+                ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Cloud Live'
+                : '<span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span> Multi-Tab Sync';
+
+            // Show instructor reset controls
+            const showReset = state.role === 'instructor';
+            document.getElementById('instructor-sidebar-bar').classList.toggle('hidden', !showReset);
+
+            await subscribeRoom();
+            await logAudit('ALL', 'LOGIN', `Joined room ${state.roomCode} as ${roleObj.label}.`);
+            showToast(`Signed in as ${state.displayName} (${roleObj.short})`, 'success');
+        };
+
+        window.openLobbyToSwitch = function() {
+            document.getElementById('lobby-name').value = state.displayName;
+            document.getElementById('lobby-room').value = state.roomCode;
+            state.selectedLobbyRole = state.role;
+            renderLobbyRoles();
+            document.getElementById('app-shell').classList.add('hidden');
+            document.getElementById('app-shell').classList.remove('flex');
+            document.getElementById('lobby-screen').classList.remove('hidden');
+        };
+
+        // ---------------------------------------------------------
+        // PERMISSIONS & LOCK BADGES
+        // ---------------------------------------------------------
+        function can(action) {
+            if (state.role === 'instructor') return action === 'reset' || action === 'new_patient';
+            const perms = {
+                new_patient: ['frontdesk'],
+                update_status: ['frontdesk', 'nurse', 'doctor'],
+                edit_vitals: ['nurse', 'frontdesk'],
+                add_note: ['doctor'],
+                place_order: ['doctor'],
+                fulfill_lab: ['medtech'],
+                fulfill_rad: ['radtech'],
+                prescribe: ['doctor'],
+                bcma: ['nurse']
+            };
+            return (perms[action] || []).includes(state.role);
+        }
+
+        function lockBadge(roleLabel) {
+            return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200 text-[10px] font-semibold"><i class="fa-solid fa-lock"></i> ${roleLabel} only</span>`;
+        }
+
+        // ---------------------------------------------------------
+        // UI NAVIGATION
+        // ---------------------------------------------------------
+        window.switchMainView = function(view) {
+            state.mainView = view;
+            ['chart', 'lab_queue', 'rad_queue', 'audit'].forEach(v => {
+                document.getElementById(`view-${v}`).classList.toggle('hidden', v !== view);
+            });
+            document.querySelectorAll('.main-nav-btn').forEach(btn => {
+                const active = btn.dataset.nav === view;
+                btn.className = `main-nav-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${active ? 'bg-[#0f766e] text-white shadow-xs' : 'text-slate-600 hover:bg-slate-200/70'}`;
+            });
+            refreshUI();
+        };
+
+        window.switchChartTab = function(tab) {
+            state.chartTab = tab;
+            refreshUI();
+        };
+
+        window.selectPatient = function(pid) {
+            state.selectedPatientId = pid;
+            state.mainView = 'chart';
+            switchMainView('chart');
+        };
+
+        // ---------------------------------------------------------
+        // MAIN RENDER ORCHESTRATOR
+        // ---------------------------------------------------------
+        function refreshUI() {
+            renderHeaderPresence();
+            renderNotifications();
+            renderNavCounts();
+            renderPatientRoster();
+            if (state.mainView === 'chart') renderPatientChart();
+            if (state.mainView === 'lab_queue') renderLabQueue();
+            if (state.mainView === 'rad_queue') renderRadQueue();
+            if (state.mainView === 'audit') renderAuditTrail();
+        }
+
+        function renderHeaderPresence() {
+            const cutoff = Date.now() - 45000;
+            const active = state.presence.filter(p => (p.lastSeen || 0) >= cutoff);
+            const names = active.length > 0
+                ? active.map(p => `${p.userName} (${p.role})`).join(', ')
+                : `${state.displayName} (${state.role})`;
+            document.getElementById('hdr-online-list').innerHTML = `<i class="fa-solid fa-circle text-emerald-500 text-[8px] mr-1"></i> Online (${Math.max(1, active.length)}): ${escapeHtml(names)}`;
+        }
+
+        function renderNavCounts() {
+            const pendingLabs = state.orders.filter(o => o.type === 'lab' && o.status === 'Pending').length;
+            const pendingRads = state.orders.filter(o => o.type === 'imaging' && o.status === 'Pending').length;
+            const labEl = document.getElementById('nav-lab-count');
+            const radEl = document.getElementById('nav-rad-count');
+            if (labEl) labEl.textContent = pendingLabs;
+            if (radEl) radEl.textContent = pendingRads;
+        }
+
+        function renderNotifications() {
+            const unread = Math.max(0, state.notifications.length - state.lastReadNotifCount);
+            const badge = document.getElementById('notif-badge');
+            badge.textContent = unread;
+            badge.classList.toggle('hidden', unread === 0);
+
+            const sorted = [...state.notifications].sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+            document.getElementById('notif-list').innerHTML = sorted.length === 0
+                ? '<div class="p-4 text-center text-slate-400">No handoff alerts yet.</div>'
+                : sorted.slice(0, 15).map(n => `
+                    <div class="p-3 hover:bg-slate-50">
+                        <div class="font-semibold text-slate-800">${escapeHtml(n.message)}</div>
+                        <div class="text-[10px] text-slate-400 mt-0.5">${escapeHtml(n.author)} • ${fmtTime(n.timestamp)}</div>
+                    </div>
+                `).join('');
+        }
+
+        window.toggleNotificationPanel = function() {
+            document.getElementById('notif-panel').classList.toggle('hidden');
+        };
+        window.markNotificationsRead = function() {
+            state.lastReadNotifCount = state.notifications.length;
+            renderNotifications();
+        };
+
+        // ---------------------------------------------------------
+        // PATIENT ROSTER SIDEBAR
+        // ---------------------------------------------------------
+        function renderPatientRoster() {
+            const q = (document.getElementById('patient-search')?.value || '').toLowerCase();
+            const list = [...state.patients]
+                .sort((a, b) => a.id.localeCompare(b.id))
+                .filter(p => p.fullName.toLowerCase().includes(q) || p.id.toLowerCase().includes(q));
+
+            const newBtn = document.getElementById('btn-new-patient');
+            newBtn.classList.toggle('opacity-50', !can('new_patient'));
+
+            document.getElementById('patient-roster-list').innerHTML = list.map(p => {
+                const selected = p.id === state.selectedPatientId;
+                const badgeClass = getStatusBadgeClass(p.status);
+                return `
+                    <button onclick="selectPatient('${p.id}')" class="w-full text-left p-3.5 transition ${selected ? 'bg-teal-50/80 border-l-4 border-[#0f766e]' : 'hover:bg-slate-50 border-l-4 border-transparent'}">
+                        <div class="flex items-center justify-between gap-2 mb-1">
+                            <span class="font-bold text-sm text-slate-900 truncate">${escapeHtml(p.fullName)}</span>
+                            <span class="text-[10px] font-mono font-bold text-slate-500">#${p.id}</span>
+                        </div>
+                        <div class="text-[11px] text-slate-500 mb-1.5">${p.age}y / ${p.sex} • ${p.bloodType}</div>
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeClass}">${escapeHtml(p.status)}</span>
+                            ${p.allergies && p.allergies !== 'None Known' ? `<span class="text-[10px] font-bold text-red-600"><i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(p.allergies)}</span>` : ''}
+                        </div>
+                    </button>
+                `;
+            }).join('') || '<div class="p-4 text-xs text-slate-400 text-center">No matching patients.</div>';
+        }
+
+        function getStatusBadgeClass(status) {
+            const map = {
+                'Waiting': 'bg-slate-100 text-slate-700',
+                'In Triage': 'bg-sky-100 text-sky-800',
+                'Pending Lab/Rad': 'bg-amber-100 text-amber-800',
+                'Ready for MD': 'bg-teal-100 text-[#0f766e]',
+                'Discharged': 'bg-emerald-100 text-emerald-800'
+            };
+            return map[status] || 'bg-slate-100 text-slate-700';
+        }
+
+        // ---------------------------------------------------------
+        // PATIENT CHART HEADER & STEPPER
+        // ---------------------------------------------------------
+        function renderPatientChart() {
+            const p = state.patients.find(x => x.id === state.selectedPatientId) || state.patients[0];
+            if (!p) {
+                document.getElementById('patient-header-card').innerHTML = '<p class="text-sm text-slate-500">No patient selected.</p>';
+                return;
+            }
+            state.selectedPatientId = p.id;
+
+            // Header Card
+            document.getElementById('patient-header-card').innerHTML = `
+                <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h2 class="text-xl font-extrabold text-slate-900">${escapeHtml(p.fullName)}</h2>
+                            <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-xs font-mono font-bold text-slate-700">#${p.id}</span>
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${getStatusBadgeClass(p.status)}">${escapeHtml(p.status)}</span>
+                        </div>
+                        <div class="text-xs text-slate-600 mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                            <span><strong>Age/Sex:</strong> ${p.age} yrs / ${escapeHtml(p.sex)}</span>
+                            <span><strong>Blood:</strong> ${escapeHtml(p.bloodType)}</span>
+                            <span><strong>DOB:</strong> ${escapeHtml(p.dob)}</span>
+                            <span><strong>Chief Complaint:</strong> ${escapeHtml(p.chiefComplaint)}</span>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        ${p.allergies && p.allergies !== 'None Known' ? `
+                            <div class="px-3 py-1.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-bold flex items-center gap-1.5">
+                                <i class="fa-solid fa-triangle-exclamation"></i> ALLERGY: ${escapeHtml(p.allergies)}
+                            </div>
+                        ` : `
+                            <div class="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">
+                                NKDA (No Known Allergies)
+                            </div>
+                        `}
+                        ${can('update_status') ? `
+                            <select onchange="updatePatientStatus('${p._docId}', '${p.id}', this.value)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold bg-white focus:ring-2 focus:ring-[#0f766e]">
+                                ${['Waiting', 'In Triage', 'Pending Lab/Rad', 'Ready for MD', 'Discharged'].map(st => `<option ${p.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+                            </select>
+                        ` : lockBadge('Intake/Nurse/MD')}
+                    </div>
+                </div>
+            `;
+
+            // 5-Stage Workflow Stepper
+            const stages = [
+                { num: 1, label: 'Intake & Triage' },
+                { num: 2, label: 'Chart Review' },
+                { num: 3, label: 'Documentation (SOAP)' },
+                { num: 4, label: 'Orders & Safety (CPOE)' },
+                { num: 5, label: 'Discharge & Summary' }
+            ];
+            document.getElementById('workflow-stepper').innerHTML = `
+                <div class="flex items-center justify-between min-w-[640px] gap-2">
+                    ${stages.map((s, idx) => {
+                        const done = (p.workflowStage || 1) >= s.num;
+                        return `
+                            <div class="flex items-center flex-1 gap-2">
+                                <div class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${done ? 'bg-[#0f766e] text-white' : 'bg-slate-200 text-slate-600'}">${s.num}</div>
+                                <span class="text-xs font-semibold ${done ? 'text-slate-900' : 'text-slate-400'}">${s.label}</span>
+                                ${idx < stages.length - 1 ? `<div class="flex-1 h-0.5 ${done ? 'bg-[#0f766e]' : 'bg-slate-200'}"></div>` : ''}
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+            `;
+
+            // Highlight Sub-tabs
+            document.querySelectorAll('.chart-tab-btn').forEach(btn => {
+                const active = btn.dataset.tab === state.chartTab;
+                btn.className = `chart-tab-btn px-3.5 py-2 rounded-lg text-xs font-bold transition ${btn.dataset.tab === 'summary' ? 'ml-auto ' : ''}${active ? 'bg-[#0f766e] text-white shadow-xs' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'}`;
+            });
+
+            // Render active sub-tab
+            const container = document.getElementById('chart-tab-content');
+            if (state.chartTab === 'overview') container.innerHTML = renderTabOverview(p);
+            if (state.chartTab === 'notes') container.innerHTML = renderTabNotes(p);
+            if (state.chartTab === 'orders') container.innerHTML = renderTabOrders(p);
+            if (state.chartTab === 'meds') container.innerHTML = renderTabMeds(p);
+            if (state.chartTab === 'bedside') container.innerHTML = renderTabBedside(p);
+            if (state.chartTab === 'summary') container.innerHTML = renderTabSummary(p);
+        }
+
+        // ---------------------------------------------------------
+        // TAB 1: OVERVIEW & VITALS
+        // ---------------------------------------------------------
+        function renderTabOverview(p) {
+            const v = p.vitals || {};
+            const editable = can('edit_vitals');
+            return `
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                    <!-- Vitals Card -->
+                    <div class="lg:col-span-2 bg-white rounded-xl border border-slate-300 shadow-xs p-5">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="text-sm font-extrabold text-slate-900"><i class="fa-solid fa-heart-pulse text-[#0f766e] mr-1.5"></i>Vital Signs &amp; Head-to-Toe Assessment</h3>
+                            ${editable ? `<span class="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">Editable</span>` : lockBadge('Nurse/Intake')}
+                        </div>
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
+                            ${[
+                                { label: 'Blood Pressure', key: 'bp', unit: 'mmHg', val: v.bp || '--' },
+                                { label: 'Heart Rate', key: 'hr', unit: 'bpm', val: v.hr || '--' },
+                                { label: 'Resp. Rate', key: 'rr', unit: '/min', val: v.rr || '--' },
+                                { label: 'Temperature', key: 'temp', unit: '°C', val: v.temp || '--' },
+                                { label: 'SpO2', key: 'spo2', unit: '%', val: v.spo2 || '--' },
+                                { label: 'Pain Score', key: 'pain', unit: '0-10', val: v.pain || '--' }
+                            ].map(item => `
+                                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                                    <div class="text-[11px] font-semibold text-slate-500 uppercase">${item.label}</div>
+                                    <div class="text-xl font-extrabold text-slate-900 mt-0.5">${escapeHtml(item.val)} <span class="text-xs font-normal text-slate-500">${item.unit}</span></div>
+                                </div>
+                            `).join('')}
+                        </div>
+                        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 mb-4">
+                            <div class="font-bold text-slate-900 mb-1">Head-to-Toe Assessment Notes:</div>
+                            <p class="whitespace-pre-wrap">${escapeHtml(p.assessment || 'No assessment recorded yet.')}</p>
+                        </div>
+                        ${editable ? `
+                            <button onclick="openVitalsModal('${p._docId}')" class="px-4 py-2 rounded-lg bg-[#0f766e] hover:bg-[#115e59] text-white text-xs font-bold transition">
+                                <i class="fa-solid fa-pen-to-square mr-1"></i> Record / Update Vitals &amp; Assessment
+                            </button>
+                        ` : ''}
+                    </div>
+                    <!-- Demographics -->
+                    <div class="bg-white rounded-xl border border-slate-300 shadow-xs p-5 space-y-3">
+                        <h3 class="text-sm font-extrabold text-slate-900"><i class="fa-solid fa-address-card text-[#0f766e] mr-1.5"></i>Patient Profile</h3>
+                        <div class="text-xs space-y-2 text-slate-700">
+                            <div><strong class="text-slate-900">Contact:</strong> ${escapeHtml(p.contact || 'N/A')}</div>
+                            <div><strong class="text-slate-900">Address:</strong> ${escapeHtml(p.address || 'N/A')}</div>
+                            <div><strong class="text-slate-900">Emergency Contact:</strong> ${escapeHtml(p.emergencyContact || 'N/A')}</div>
+                            <div><strong class="text-slate-900">Known Allergies:</strong> <span class="${p.allergies && p.allergies !== 'None Known' ? 'text-red-600 font-bold' : ''}">${escapeHtml(p.allergies || 'None Known')}</span></div>
+                            <div><strong class="text-slate-900">Last Vitals By:</strong> ${escapeHtml(v.updatedBy || 'N/A')}</div>
+                            <div><strong class="text-slate-900">Updated:</strong> ${fmtTime(v.updatedAt)}</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // ---------------------------------------------------------
+        // TAB 2: CLINICAL NOTES & DIAGNOSIS
+        // ---------------------------------------------------------
+        function renderTabNotes(p) {
+            const notes = state.notes.filter(n => n.patientId === p.id).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+            const canNote = can('add_note');
+            return `
+                <div class="space-y-4">
+                    <div class="bg-white rounded-xl border border-slate-300 shadow-xs p-5">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                            <h3 class="text-sm font-extrabold text-slate-900"><i class="fa-solid fa-stethoscope text-[#0f766e] mr-1.5"></i>SOAP Note &amp; Clinical Diagnosis</h3>
+                            ${canNote ? `
+                                <button onclick="openNoteModal('${p.id}')" class="px-4 py-2 rounded-lg bg-[#0f766e] hover:bg-[#115e59] text-white text-xs font-bold transition">
+                                    <i class="fa-solid fa-plus mr-1"></i> New SOAP Note / Diagnosis
+                                </button>
+                            ` : lockBadge('Doctor')}
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-xs border-collapse">
+                                <thead>
+                                    <tr class="bg-slate-50 border-y border-slate-200 text-left text-slate-600 uppercase">
+                                        <th class="p-2.5">Date</th>
+                                        <th class="p-2.5">Diagnosis</th>
+                                        <th class="p-2.5">SOAP Note</th>
+                                        <th class="p-2.5">Doctor's Notes</th>
+                                        <th class="p-2.5">Author</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    ${notes.map(n => `
+                                        <tr>
+                                            <td class="p-2.5 whitespace-nowrap text-slate-500">${fmtDate(n.date)}</td>
+                                            <td class="p-2.5">
+                                                <div class="font-bold text-slate-900">${escapeHtml(n.primaryDiagnosis)}</div>
+                                                ${n.secondaryDiagnosis ? `<div class="text-slate-500">Secondary: ${escapeHtml(n.secondaryDiagnosis)}</div>` : ''}
+                                            </td>
+                                            <td class="p-2.5 whitespace-pre-wrap text-slate-700 max-w-xs">${escapeHtml(n.soap)}</td>
+                                            <td class="p-2.5 text-slate-700">${escapeHtml(n.doctorsNotes)}</td>
+                                            <td class="p-2.5 whitespace-nowrap font-semibold text-[#0f766e]">${escapeHtml(n.author)}</td>
+                                        </tr>
+                                    `).join('') || '<tr><td colspan="5" class="p-6 text-center text-slate-400">No clinical notes documented yet.</td></tr>'}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // ---------------------------------------------------------
+        // TAB 3: ORDERS / LAB / RADIOLOGY (CPOE)
+        // ---------------------------------------------------------
+        function renderTabOrders(p) {
+            const pOrders = state.orders.filter(o => o.patientId === p.id).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+            const canOrder = can('place_order');
+            return `
+                <div class="space-y-4">
+                    <div class="bg-white rounded-xl border border-slate-300 shadow-xs p-5">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                            <div>
+                                <h3 class="text-sm font-extrabold text-slate-900"><i class="fa-solid fa-flask text-[#0f766e] mr-1.5"></i>Laboratory &amp; Radiology Orders (CPOE)</h3>
+                                <p class="text-[11px] text-slate-500">Click any released X-ray thumbnail to open the full-screen PACS Lightbox Viewer.</p>
+                            </div>
+                            ${canOrder ? `
+                                <div class="flex items-center gap-2">
+                                    <button onclick="openOrderModal('${p.id}', 'lab')" class="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition">
+                                        <i class="fa-solid fa-vial mr-1"></i> + Order Lab Test
+                                    </button>
+                                    <button onclick="openOrderModal('${p.id}', 'imaging')" class="px-3.5 py-2 rounded-lg bg-[#0f766e] hover:bg-[#115e59] text-white text-xs font-bold transition">
+                                        <i class="fa-solid fa-x-ray mr-1"></i> + Order X-Ray / Imaging
+                                    </button>
+                                </div>
+                            ` : lockBadge('Doctor')}
+                        </div>
+
+                        <div class="space-y-3">
+                            ${pOrders.map(o => {
+                                const isLab = o.type === 'lab';
+                                const isPending = o.status === 'Pending';
+                                const resBadge = o.resultStatus === 'Critical' ? 'bg-red-100 text-red-700 border-red-200'
+                                    : o.resultStatus === 'Abnormal' ? 'bg-amber-100 text-amber-800 border-amber-200'
+                                    : o.resultStatus === 'Normal' ? 'bg-emerald-100 text-emerald-700 border-emerald-200'
+                                    : 'bg-slate-100 text-slate-600 border-slate-200';
+                                return `
+                                    <div class="p-4 rounded-xl border ${isPending ? 'border-amber-200 bg-amber-50/30' : 'border-slate-200 bg-white'} flex flex-col sm:flex-row gap-4">
+                                        ${!isLab && o.imageData ? `
+                                            <button onclick="openLightbox('${o._docId}')" class="shrink-0 group relative w-full sm:w-36 h-28 rounded-lg overflow-hidden bg-[#020617] border border-slate-700">
+                                                <img src="${o.imageData}" alt="X-Ray" class="w-full h-full object-cover group-hover:scale-105 transition">
+                                                <span class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-semibold">
+                                                    <i class="fa-solid fa-expand mr-0.5"></i> View
+                                                </span>
+                                            </button>
+                                        ` : ''}
+                                        <div class="flex-1 min-w-0">
+                                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                                <div class="flex items-center gap-2">
+                                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${isLab ? 'bg-indigo-100 text-indigo-800' : 'bg-teal-100 text-[#0f766e]'}">${escapeHtml(o.modality || o.type)}</span>
+                                                    <span class="font-bold text-sm text-slate-900">${escapeHtml(o.name)}</span>
+                                                </div>
+                                                <span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ${resBadge}">${isPending ? 'PENDING' : escapeHtml(o.resultStatus || 'Completed')}</span>
+                                            </div>
+                                            <div class="text-xs text-slate-600 mt-1.5">
+                                                ${isPending
+                                                    ? `<em>Waiting for ${isLab ? 'MedTech' : 'RadTech'} fulfillment...</em>`
+                                                    : `<div><strong>Findings:</strong> ${escapeHtml(o.resultFindings)}</div>`
+                                                }
+                                                ${o.normalRange ? `<div class="text-[11px] text-slate-500 mt-0.5"><strong>Normal Range:</strong> ${escapeHtml(o.normalRange)}</div>` : ''}
+                                            </div>
+                                            <div class="text-[10px] text-slate-400 mt-2 flex flex-wrap items-center gap-3">
+                                                <span>Ordered by ${escapeHtml(o.orderedBy)}</span>
+                                                ${o.fulfilledBy ? `<span>Released by ${escapeHtml(o.fulfilledBy)}</span>` : ''}
+                                                ${isPending && isLab && can('fulfill_lab') ? `<button onclick="openFulfillLabModal('${o._docId}')" class="px-2.5 py-1 rounded bg-indigo-600 text-white font-bold">Fulfill Lab</button>` : ''}
+                                                ${isPending && !isLab && can('fulfill_rad') ? `<button onclick="openFulfillRadModal('${o._docId}')" class="px-2.5 py-1 rounded bg-[#0f766e] text-white font-bold">Fulfill X-Ray</button>` : ''}
+                                            </div>
+                                        </div>
+                                    </div>
+                                `;
+                            }).join('') || '<div class="p-6 text-center text-xs text-slate-400">No orders placed for this patient yet.</div>'}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // ---------------------------------------------------------
+        // TAB 4: PRESCRIPTIONS & BCMA
+        // ---------------------------------------------------------
+        function renderTabMeds(p) {
+            const pMeds = state.meds.filter(m => m.patientId === p.id);
+            const canRx = can('prescribe');
+            const canBCMA = can('bcma');
+            return `
+                <div class="bg-white rounded-xl border border-slate-300 shadow-xs p-5">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                        <div>
+                            <h3 class="text-sm font-extrabold text-slate-900"><i class="fa-solid fa-pills text-[#0f766e] mr-1.5"></i>Prescriptions (Rx) &amp; BCMA Administration</h3>
+                            <p class="text-[11px] text-slate-500">Built-in Clinical Decision Support (CDS) checks allergies automatically (e.g., Penicillin for John Doe, Aspirin for Maria Santos).</p>
+                        </div>
+                        ${canRx ? `
+                            <button onclick="openPrescribeModal('${p.id}')" class="px-4 py-2 rounded-lg bg-[#0f766e] hover:bg-[#115e59] text-white text-xs font-bold transition">
+                                <i class="fa-solid fa-prescription mr-1"></i> + Prescribe Medicine
+                            </button>
+                        ` : lockBadge('Doctor')}
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-xs border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 border-y border-slate-200 text-left text-slate-600 uppercase">
+                                    <th class="p-2.5">Medicine</th>
+                                    <th class="p-2.5">Dosage</th>
+                                    <th class="p-2.5">Frequency</th>
+                                    <th class="p-2.5">Duration</th>
+                                    <th class="p-2.5">Instructions</th>
+                                    <th class="p-2.5">BCMA Status</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                ${pMeds.map(m => `
+                                    <tr>
+                                        <td class="p-2.5 font-bold text-slate-900">
+                                            ${escapeHtml(m.medicine)}
+                                            ${m.overrideReason ? `<div class="text-[10px] text-red-600 font-normal">CDS Override: ${escapeHtml(m.overrideReason)}</div>` : ''}
+                                        </td>
+                                        <td class="p-2.5">${escapeHtml(m.dosage)}</td>
+                                        <td class="p-2.5">${escapeHtml(m.frequency)}</td>
+                                        <td class="p-2.5">${escapeHtml(m.duration)}</td>
+                                        <td class="p-2.5 text-slate-600">${escapeHtml(m.instructions)}</td>
+                                        <td class="p-2.5 whitespace-nowrap">
+                                            ${m.administered
+                                                ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]"><i class="fa-solid fa-barcode"></i> Given by ${escapeHtml(m.administeredBy)} (${fmtTime(m.administeredAt)})</span>`
+                                                : canBCMA
+                                                    ? `<button onclick="toggleBCMA('${m._docId}', '${p.id}', '${escapeHtml(m.medicine)}')" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]"><i class="fa-solid fa-barcode mr-1"></i> Scan &amp; Administer</button>`
+                                                    : `<span class="text-slate-400">Pending Nurse BCMA</span>`
+                                            }
+                                        </td>
+                                    </tr>
+                                `).join('') || '<tr><td colspan="6" class="p-6 text-center text-slate-400">No active prescriptions.</td></tr>'}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        }
+
+        // ---------------------------------------------------------
+        // TAB 5: BEDSIDE VIEW MODE
+        // ---------------------------------------------------------
+        function renderTabBedside(p) {
+            const rads = state.orders.filter(o => o.patientId === p.id && o.type === 'imaging' && o.imageData);
+            const meds = state.meds.filter(m => m.patientId === p.id);
+            const latestNote = state.notes.filter(n => n.patientId === p.id).sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
+            return `
+                <div class="bg-white rounded-2xl border-2 border-[#0f766e]/30 shadow-md p-6 sm:p-8 space-y-6">
+                    <div class="flex items-center justify-between border-b border-slate-200 pb-4">
+                        <div>
+                            <span class="px-2.5 py-1 rounded-full bg-teal-50 text-[#0f766e] text-xs font-bold uppercase tracking-wider">Bedside Screen-Share Mode</span>
+                            <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2">Hello, ${escapeHtml(p.fullName)}</h2>
+                            <p class="text-slate-600 text-sm">Here is a clear summary of your visit today.</p>
+                        </div>
+                        <i class="fa-solid fa-bed-pulse text-4xl text-[#0f766e]/30 hidden sm:block"></i>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="p-5 rounded-xl bg-slate-50 border border-slate-200">
+                            <h3 class="font-bold text-slate-900 text-base mb-2">Today's Assessment</h3>
+                            <p class="text-lg font-bold text-[#0f766e]">${latestNote ? escapeHtml(latestNote.primaryDiagnosis) : 'Evaluation in progress'}</p>
+                            <p class="text-sm text-slate-600 mt-2">${latestNote ? escapeHtml(latestNote.doctorsNotes) : 'Your care team is reviewing your vital signs and tests.'}</p>
+                        </div>
+                        <div class="p-5 rounded-xl bg-slate-50 border border-slate-200">
+                            <h3 class="font-bold text-slate-900 text-base mb-2">Your Medications</h3>
+                            <ul class="space-y-2 text-sm">
+                                ${meds.map(m => `<li class="flex justify-between"><strong>${escapeHtml(m.medicine)} ${escapeHtml(m.dosage)}</strong><span class="text-slate-500">${escapeHtml(m.frequency)}</span></li>`).join('') || '<li class="text-slate-500">No medications prescribed yet.</li>'}
+                            </ul>
+                        </div>
+                    </div>
+                    ${rads.length > 0 ? `
+                        <div>
+                            <h3 class="font-bold text-slate-900 text-base mb-3">Your Imaging Results (Click to zoom)</h3>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                ${rads.map(r => `
+                                    <button onclick="openLightbox('${r._docId}')" class="text-left p-3 rounded-xl border border-slate-200 bg-[#020617] text-white hover:ring-2 hover:ring-[#0f766e] transition">
+                                        <img src="${r.imageData}" class="w-full h-48 object-contain rounded mb-2">
+                                        <div class="font-bold text-sm">${escapeHtml(r.name)}</div>
+                                        <div class="text-xs text-slate-300 mt-1 line-clamp-2">${escapeHtml(r.resultFindings)}</div>
+                                    </button>
+                                `).join('')}
+                            </div>
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+        }
+
+        // ---------------------------------------------------------
+        // TAB 6: OFFICIAL MEDICAL SUMMARY (PRINT / SAVE AS PDF)
+        // ---------------------------------------------------------
+        function renderTabSummary(p) {
+            const notes = state.notes.filter(n => n.patientId === p.id).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+            const labs = state.orders.filter(o => o.patientId === p.id && o.type === 'lab');
+            const rads = state.orders.filter(o => o.patientId === p.id && o.type === 'imaging' && o.status === 'Completed');
+            const meds = state.meds.filter(m => m.patientId === p.id);
+
+            return `
+                <div class="space-y-3">
+                    <div class="no-print flex justify-end">
+                        <button onclick="printMedicalSummary('${p.id}')" class="px-5 py-2.5 rounded-lg bg-[#0f766e] hover:bg-[#115e59] text-white text-xs font-bold shadow-sm flex items-center gap-2">
+                            <i class="fa-solid fa-print"></i> Print / Save as PDF
+                        </button>
+                    </div>
+                    <div id="print-summary-view" class="bg-white border border-slate-300 rounded-xl p-6 sm:p-8 max-w-[820px] mx-auto shadow-sm text-[#111]">
+                        <div style="border-bottom: 2px solid #0f766e; padding-bottom: 1rem; margin-bottom: 1.25rem; display: flex; justify-content: space-between; align-items: flex-start;">
+                            <div>
+                                <h1 style="margin:0; color:#0f766e; font-size:1.5rem; font-weight:800;">CLINICCARE MEDICAL CENTER</h1>
+                                <small style="color:#475569;">Official Patient Medical Record &amp; Prescription Summary</small>
+                            </div>
+                            <div style="text-align:right; font-size:0.85rem;">
+                                <strong>Date Printed:</strong> ${new Date().toLocaleDateString('en-US', { month:'long', day:'2-digit', year:'numeric' })}<br>
+                                <strong>Patient ID:</strong> #${escapeHtml(p.id)}
+                            </div>
+                        </div>
+
+                        <div class="print-section-title" style="font-size:0.95rem; font-weight:700; background:#f1f5f9; padding:0.4rem 0.75rem; border-left:4px solid #0f766e; margin-top:1rem;">1. PATIENT PROFILE</div>
+                        <table class="print-table w-full border-collapse text-xs mt-1">
+                            <tr>
+                                <td class="border border-slate-300 p-2"><strong>Name:</strong> ${escapeHtml(p.fullName)}</td>
+                                <td class="border border-slate-300 p-2"><strong>Age / Sex:</strong> ${p.age} yrs / ${escapeHtml(p.sex)}</td>
+                                <td class="border border-slate-300 p-2"><strong>Blood Type:</strong> ${escapeHtml(p.bloodType)}</td>
+                            </tr>
+                            <tr>
+                                <td class="border border-slate-300 p-2"><strong>DOB:</strong> ${escapeHtml(p.dob)}</td>
+                                <td class="border border-slate-300 p-2"><strong>Contact:</strong> ${escapeHtml(p.contact)}</td>
+                                <td class="border border-slate-300 p-2"><strong>Address:</strong> ${escapeHtml(p.address)}</td>
+                            </tr>
+                            <tr>
+                                <td colspan="3" class="border border-slate-300 p-2"><strong>Emergency Contact:</strong> ${escapeHtml(p.emergencyContact)} &nbsp;|&nbsp; <strong>Allergies:</strong> ${escapeHtml(p.allergies)}</td>
+                            </tr>
+                        </table>
+
+                        <div class="print-section-title" style="font-size:0.95rem; font-weight:700; background:#f1f5f9; padding:0.4rem 0.75rem; border-left:4px solid #0f766e; margin-top:1.25rem;">2. CLINICAL DIAGNOSIS</div>
+                        <table class="print-table w-full border-collapse text-xs mt-1">
+                            <thead><tr class="bg-slate-50"><th class="border border-slate-300 p-2 text-left">Date</th><th class="border border-slate-300 p-2 text-left">Chief Complaint</th><th class="border border-slate-300 p-2 text-left">Diagnosis</th><th class="border border-slate-300 p-2 text-left">Doctor's Notes</th></tr></thead>
+                            <tbody>
+                                ${notes.map(d => `
+                                    <tr>
+                                        <td class="border border-slate-300 p-2">${fmtDate(d.date)}</td>
+                                        <td class="border border-slate-300 p-2">${escapeHtml(d.chiefComplaint || p.chiefComplaint)}</td>
+                                        <td class="border border-slate-300 p-2"><strong>${escapeHtml(d.primaryDiagnosis)}</strong>${d.secondaryDiagnosis ? `<br>Secondary: ${escapeHtml(d.secondaryDiagnosis)}` : ''}</td>
+                                        <td class="border border-slate-300 p-2">${escapeHtml(d.doctorsNotes)}</td>
+                                    </tr>
+                                `).join('') || '<tr><td colspan="4" class="border border-slate-300 p-2 text-center">No diagnoses recorded.</td></tr>'}
+                            </tbody>
+                        </table>
+
+                        <div class="print-section-title" style="font-size:0.95rem; font-weight:700; background:#f1f5f9; padding:0.4rem 0.75rem; border-left:4px solid #0f766e; margin-top:1.25rem;">3. LABORATORY TEST RESULTS</div>
+                        <table class="print-table w-full border-collapse text-xs mt-1">
+                            <thead><tr class="bg-slate-50"><th class="border border-slate-300 p-2 text-left">Date</th><th class="border border-slate-300 p-2 text-left">Test Name</th><th class="border border-slate-300 p-2 text-left">Result / Findings</th><th class="border border-slate-300 p-2 text-left">Normal Range</th><th class="border border-slate-300 p-2 text-left">Status</th></tr></thead>
+                            <tbody>
+                                ${labs.map(l => `
+                                    <tr>
+                                        <td class="border border-slate-300 p-2">${fmtDate(l.date)}</td>
+                                        <td class="border border-slate-300 p-2"><strong>${escapeHtml(l.name)}</strong></td>
+                                        <td class="border border-slate-300 p-2">${escapeHtml(l.resultFindings || 'Pending')}</td>
+                                        <td class="border border-slate-300 p-2">${escapeHtml(l.normalRange || '-')}</td>
+                                        <td class="border border-slate-300 p-2"><strong>${escapeHtml(l.resultStatus || l.status)}</strong></td>
+                                    </tr>
+                                `).join('') || '<tr><td colspan="5" class="border border-slate-300 p-2 text-center">No lab tests recorded.</td></tr>'}
+                            </tbody>
+                        </table>
+
+                        <div class="print-section-title" style="font-size:0.95rem; font-weight:700; background:#f1f5f9; padding:0.4rem 0.75rem; border-left:4px solid #0f766e; margin-top:1.25rem;">4. RADIOLOGY &amp; X-RAY IMAGING RESULTS</div>
+                        ${rads.length > 0 ? rads.map(r => `
+                            <div class="border border-slate-300 p-2.5 mt-2 flex flex-col sm:flex-row gap-3 items-start text-xs">
+                                ${r.imageData ? `<img src="${r.imageData}" class="print-xray-img w-40 h-auto rounded border border-slate-400 bg-black">` : ''}
+                                <div>
+                                    <div class="font-bold text-slate-900">${escapeHtml(r.name)} (${escapeHtml(r.modality)})</div>
+                                    <div class="mt-1"><strong>Findings:</strong> ${escapeHtml(r.resultFindings)}</div>
+                                    <div class="text-slate-500 mt-1">Released by: ${escapeHtml(r.fulfilledBy)} • ${fmtDate(r.completedAt || r.date)}</div>
+                                </div>
+                            </div>
+                        `).join('') : '<p class="text-xs text-slate-500 mt-2">No completed imaging studies.</p>'}
+
+                        <div class="print-section-title" style="font-size:0.95rem; font-weight:700; background:#f1f5f9; padding:0.4rem 0.75rem; border-left:4px solid #0f766e; margin-top:1.25rem;">5. PRESCRIPTION (Rx) / MEDICATIONS</div>
+                        <table class="print-table w-full border-collapse text-xs mt-1">
+                            <thead><tr class="bg-slate-50"><th class="border border-slate-300 p-2 text-left">Medicine</th><th class="border border-slate-300 p-2 text-left">Dosage</th><th class="border border-slate-300 p-2 text-left">Frequency</th><th class="border border-slate-300 p-2 text-left">Duration</th><th class="border border-slate-300 p-2 text-left">Instructions</th></tr></thead>
+                            <tbody>
+                                ${meds.map(m => `
+                                    <tr>
+                                        <td class="border border-slate-300 p-2"><strong>${escapeHtml(m.medicine)}</strong></td>
+                                        <td class="border border-slate-300 p-2">${escapeHtml(m.dosage)}</td>
+                                        <td class="border border-slate-300 p-2">${escapeHtml(m.frequency)}</td>
+                                        <td class="border border-slate-300 p-2">${escapeHtml(m.duration)}</td>
+                                        <td class="border border-slate-300 p-2">${escapeHtml(m.instructions)}</td>
+                                    </tr>
+                                `).join('') || '<tr><td colspan="5" class="border border-slate-300 p-2 text-center">No medications prescribed.</td></tr>'}
+                            </tbody>
+                        </table>
+
+                        <div style="margin-top:3rem; text-align:right; font-size:0.85rem;">
+                            <p>____________________________________<br><strong>Attending Physician, MD</strong><br><small>License No.: 0123456 • CLINICCARE SIM TRAINING RECORD</small></p>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        window.printMedicalSummary = async function(pid) {
+            await logAudit(pid, 'PRINT', 'Printed Official Medical Summary (PDF/Print).');
+            window.print();
+        };
+
+        // ---------------------------------------------------------
+        // GLOBAL LAB & RADIOLOGY QUEUES
+        // ---------------------------------------------------------
+        function renderLabQueue() {
+            const labs = state.orders.filter(o => o.type === 'lab').sort((a, b) => (a.status === 'Pending' ? -1 : 1));
+            document.getElementById('lab-queue-table').innerHTML = `
+                <table class="w-full text-xs border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 border-y border-slate-200 text-left text-slate-600 uppercase">
+                            <th class="p-2.5">Patient</th>
+                            <th class="p-2.5">Test Name</th>
+                            <th class="p-2.5">Ordered By</th>
+                            <th class="p-2.5">Status</th>
+                            <th class="p-2.5">Result</th>
+                            <th class="p-2.5 text-right">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        ${labs.map(o => {
+                            const pt = state.patients.find(x => x.id === o.patientId);
+                            return `
+                                <tr>
+                                    <td class="p-2.5 font-bold">${escapeHtml(pt ? pt.fullName : o.patientId)} <span class="text-slate-400 font-mono">#${o.patientId}</span></td>
+                                    <td class="p-2.5">${escapeHtml(o.name)}</td>
+                                    <td class="p-2.5">${escapeHtml(o.orderedBy)}</td>
+                                    <td class="p-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${o.status === 'Pending' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">${o.status}</span></td>
+                                    <td class="p-2.5 max-w-xs truncate">${escapeHtml(o.resultFindings || '—')}</td>
+                                    <td class="p-2.5 text-right">
+                                        ${o.status === 'Pending'
+                                            ? (can('fulfill_lab')
+                                                ? `<button onclick="openFulfillLabModal('${o._docId}')" class="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold">Enter Result</button>`
+                                                : lockBadge('MedTech'))
+                                            : `<span class="text-emerald-700 font-semibold">${escapeHtml(o.resultStatus)}</span>`
+                                        }
+                                    </td>
+                                </tr>
+                            `;
+                        }).join('')}
+                    </tbody>
+                </table>
+            `;
+        }
+
+        function renderRadQueue() {
+            const rads = state.orders.filter(o => o.type === 'imaging').sort((a, b) => (a.status === 'Pending' ? -1 : 1));
+            document.getElementById('rad-queue-table').innerHTML = `
+                <table class="w-full text-xs border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 border-y border-slate-200 text-left text-slate-600 uppercase">
+                            <th class="p-2.5">Patient</th>
+                            <th class="p-2.5">Study / Region</th>
+                            <th class="p-2.5">Status</th>
+                            <th class="p-2.5">Preview</th>
+                            <th class="p-2.5 text-right">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        ${rads.map(o => {
+                            const pt = state.patients.find(x => x.id === o.patientId);
+                            return `
+                                <tr>
+                                    <td class="p-2.5 font-bold">${escapeHtml(pt ? pt.fullName : o.patientId)} <span class="text-slate-400 font-mono">#${o.patientId}</span></td>
+                                    <td class="p-2.5"><strong>${escapeHtml(o.name)}</strong><div class="text-slate-500">${escapeHtml(o.modality)} • ${escapeHtml(o.region)}</div></td>
+                                    <td class="p-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${o.status === 'Pending' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">${o.status}</span></td>
+                                    <td class="p-2.5">
+                                        ${o.imageData ? `<button onclick="openLightbox('${o._docId}')" class="w-14 h-10 rounded overflow-hidden bg-black border border-slate-300"><img src="${o.imageData}" class="w-full h-full object-cover"></button>` : '—'}
+                                    </td>
+                                    <td class="p-2.5 text-right">
+                                        ${o.status === 'Pending'
+                                            ? (can('fulfill_rad')
+                                                ? `<button onclick="openFulfillRadModal('${o._docId}')" class="px-3 py-1 rounded-lg bg-[#0f766e] hover:bg-[#115e59] text-white font-bold">Upload / Preset</button>`
+                                                : lockBadge('RadTech'))
+                                            : `<button onclick="openLightbox('${o._docId}')" class="px-3 py-1 rounded-lg bg-slate-800 text-white font-semibold">Open Viewer</button>`
+                                        }
+                                    </td>
+                                </tr>
+                            `;
+                        }).join('')}
+                    </tbody>
+                </table>
+            `;
+        }
+
+        function renderAuditTrail() {
+            const rows = [...state.audits].sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+            document.getElementById('audit-trail-table').innerHTML = `
+                <table class="w-full text-xs border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 border-y border-slate-200 text-left text-slate-600 uppercase">
+                            <th class="p-2.5">Timestamp</th>
+                            <th class="p-2.5">User</th>
+                            <th class="p-2.5">Role</th>
+                            <th class="p-2.5">Patient</th>
+                            <th class="p-2.5">Category</th>
+                            <th class="p-2.5">Details</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        ${rows.map(a => `
+                            <tr>
+                                <td class="p-2.5 whitespace-nowrap text-slate-500">${fmtTime(a.timestamp)}</td>
+                                <td class="p-2.5 font-semibold">${escapeHtml(a.userName)}</td>
+                                <td class="p-2.5"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px]">${escapeHtml(a.role)}</span></td>
+                                <td class="p-2.5 font-mono">${escapeHtml(a.patientId)}</td>
+                                <td class="p-2.5 font-bold text-[#0f766e]">${escapeHtml(a.category)}</td>
+                                <td class="p-2.5 text-slate-700">${escapeHtml(a.details)}</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `;
+        }
+
+        // ---------------------------------------------------------
+        // ACTION MODALS
+        // ---------------------------------------------------------
+        window.openNewPatientModal = function() {
+            if (!can('new_patient')) return showToast('Only Front Desk / Intake can register new patients.', 'error');
+            const nextId = `PT-${String(state.patients.length + 1).padStart(4, '0')}`;
+            openModal('Register New Synthetic Patient', `
+                <div class="space-y-3 text-xs">
+                    <div class="grid grid-cols-2 gap-3">
+                        <div><label class="font-bold text-slate-600">Full Name</label><input id="np-name" class="w-full mt-1 p-2 border rounded-lg" placeholder="Synthetic Name"></div>
+                        <div><label class="font-bold text-slate-600">Patient ID</label><input id="np-id" value="${nextId}" class="w-full mt-1 p-2 border rounded-lg font-mono"></div>
+                    </div>
+                    <div class="grid grid-cols-3 gap-3">
+                        <div><label class="font-bold text-slate-600">Age</label><input id="np-age" type="number" value="30" class="w-full mt-1 p-2 border rounded-lg"></div>
+                        <div><label class="font-bold text-slate-600">Sex</label><select id="np-sex" class="w-full mt-1 p-2 border rounded-lg"><option>Male</option><option>Female</option></select></div>
+                        <div><label class="font-bold text-slate-600">Blood Type</label><select id="np-blood" class="w-full mt-1 p-2 border rounded-lg"><option>O+</option><option>A+</option><option>B+</option><option>AB+</option><option>O-</option></select></div>
+                    </div>
+                    <div><label class="font-bold text-slate-600">Allergies</label><input id="np-allergy" value="None Known" class="w-full mt-1 p-2 border rounded-lg"></div>
+                    <div><label class="font-bold text-slate-600">Chief Complaint</label><input id="np-cc" class="w-full mt-1 p-2 border rounded-lg" placeholder="Reason for visit"></div>
+                    <div class="flex justify-end gap-2 pt-2">
+                        <button onclick="closeModal()" class="px-4 py-2 border rounded-lg font-semibold">Cancel</button>
+                        <button onclick="saveNewPatient()" class="px-4 py-2 rounded-lg bg-[#0f766e] text-white font-bold">Register Patient</button>
+                    </div>
+                </div>
+            `);
+        };
+
+        window.saveNewPatient = async function() {
+            const p = {
+                id: document.getElementById('np-id').value.trim() || `PT-${Date.now().toString().slice(-4)}`,
+                roomCode: state.roomCode,
+                fullName: document.getElementById('np-name').value.trim() || 'Synthetic Patient',
+                age: Number(document.getElementById('np-age').value) || 30,
+                sex: document.getElementById('np-sex').value,
+                bloodType: document.getElementById('np-blood').value,
+                dob: '1996-01-01', contact: '0917-000-0000', address: 'Simulation Ward',
+                emergencyContact: 'Training Contact',
+                allergies: document.getElementById('np-allergy').value.trim() || 'None Known',
+                status: 'Waiting', workflowStage: 1,
+                chiefComplaint: document.getElementById('np-cc').value.trim() || 'General checkup',
+                vitals: { bp: '120/80', hr: '78', rr: '16', temp: '36.6', spo2: '99', pain: '0/10', updatedAt: new Date().toISOString(), updatedBy: state.displayName },
+                assessment: 'Pending triage assessment.'
+            };
+            await dbAdd('sim_patients', p);
+            await logAudit(p.id, 'INTAKE', `Registered new synthetic patient: ${p.fullName}`);
+            await pushNotification(`New patient registered: ${p.fullName} (#${p.id})`);
+            state.selectedPatientId = p.id;
+            closeModal();
+            showToast(`Registered ${p.fullName}`, 'success');
+        };
+
+        window.updatePatientStatus = async function(docId, pid, status) {
+            const stageMap = { 'Waiting': 1, 'In Triage': 2, 'Pending Lab/Rad': 4, 'Ready for MD': 3, 'Discharged': 5 };
+            await dbUpdate('sim_patients', docId, { status, workflowStage: stageMap[status] || 2 });
+            await logAudit(pid, 'STATUS', `Updated patient status to ${status}`);
+            showToast(`Status updated to ${status}`, 'info');
+        };
+
+        window.openVitalsModal = function(docId) {
+            const p = state.patients.find(x => x._docId === docId);
+            if (!p) return;
+            const v = p.vitals || {};
+            openModal(`Update Vitals — ${escapeHtml(p.fullName)}`, `
+                <div class="space-y-3 text-xs">
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        <div><label class="font-bold">BP</label><input id="vt-bp" value="${escapeHtml(v.bp || '')}" class="w-full mt-1 p-2 border rounded-lg"></div>
+                        <div><label class="font-bold">HR</label><input id="vt-hr" value="${escapeHtml(v.hr || '')}" class="w-full mt-1 p-2 border rounded-lg"></div>
+                        <div><label class="font-bold">RR</label><input id="vt-rr" value="${escapeHtml(v.rr || '')}" class="w-full mt-1 p-2 border rounded-lg"></div>
+                        <div><label class="font-bold">Temp (°C)</label><input id="vt-temp" value="${escapeHtml(v.temp || '')}" class="w-full mt-1 p-2 border rounded-lg"></div>
+                        <div><label class="font-bold">SpO2 (%)</label><input id="vt-spo2" value="${escapeHtml(v.spo2 || '')}" class="w-full mt-1 p-2 border rounded-lg"></div>
+                        <div><label class="font-bold">Pain</label><input id="vt-pain" value="${escapeHtml(v.pain || '')}" class="w-full mt-1 p-2 border rounded-lg"></div>
+                    </div>
+                    <div><label class="font-bold">Head-to-Toe Assessment</label><textarea id="vt-assess" rows="3" class="w-full mt-1 p-2 border rounded-lg">${escapeHtml(p.assessment || '')}</textarea></div>
+                    <div class="flex justify-end gap-2">
+                        <button onclick="closeModal()" class="px-4 py-2 border rounded-lg font-semibold">Cancel</button>
+                        <button onclick="saveVitals('${docId}', '${p.id}')" class="px-4 py-2 rounded-lg bg-[#0f766e] text-white font-bold">Save Vitals</button>
+                    </div>
+                </div>
+            `);
+        };
+
+        window.saveVitals = async function(docId, pid) {
+            const vitals = {
+                bp: document.getElementById('vt-bp').value,
+                hr: document.getElementById('vt-hr').value,
+                rr: document.getElementById('vt-rr').value,
+                temp: document.getElementById('vt-temp').value,
+                spo2: document.getElementById('vt-spo2').value,
+                pain: document.getElementById('vt-pain').value,
+                updatedAt: new Date().toISOString(),
+                updatedBy: state.displayName
+            };
+            await dbUpdate('sim_patients', docId, { vitals, assessment: document.getElementById('vt-assess').value });
+            await logAudit(pid, 'VITALS', `Updated vitals (BP ${vitals.bp}, HR ${vitals.hr}, SpO2 ${vitals.spo2}%).`);
+            closeModal();
+            showToast('Vitals saved to live chart!', 'success');
+        };
+
+        window.openNoteModal = function(pid) {
+            openModal('New SOAP Note & Clinical Diagnosis', `
+                <div class="space-y-3 text-xs">
+                    <div class="flex flex-wrap gap-1.5">
+                        <button type="button" onclick="document.getElementById('nt-soap').value='S: Reports acute discomfort.\\nO: Alert, vitals reviewed.\\nA: Pending diagnostic workup.\\nP: Order lab/imaging and monitor.'" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 font-semibold">+ Insert General SOAP Macro</button>
+                        <button type="button" onclick="document.getElementById('nt-soap').value='S: Chest discomfort.\\nO: Elevated BP, regular rhythm.\\nA: Rule out ACS.\\nP: Order Troponin-I & ECG.'" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 font-semibold">+ Chest Pain Macro</button>
+                    </div>
+                    <div><label class="font-bold">Primary Diagnosis</label><input id="nt-dx1" class="w-full mt-1 p-2 border rounded-lg" placeholder="e.g., Acute Gastroenteritis"></div>
+                    <div><label class="font-bold">Secondary Diagnosis (optional)</label><input id="nt-dx2" class="w-full mt-1 p-2 border rounded-lg"></div>
+                    <div><label class="font-bold">SOAP Note</label><textarea id="nt-soap" rows="4" class="w-full mt-1 p-2 border rounded-lg"></textarea></div>
+                    <div><label class="font-bold">Doctor's Notes / Plan</label><textarea id="nt-notes" rows="2" class="w-full mt-1 p-2 border rounded-lg"></textarea></div>
+                    <div class="flex justify-end gap-2">
+                        <button onclick="closeModal()" class="px-4 py-2 border rounded-lg font-semibold">Cancel</button>
+                        <button onclick="saveNote('${pid}')" class="px-4 py-2 rounded-lg bg-[#0f766e] text-white font-bold">Sign &amp; Save Note</button>
+                    </div>
+                </div>
+            `);
+        };
+
+        window.saveNote = async function(pid) {
+            const p = state.patients.find(x => x.id === pid);
+            const dx1 = document.getElementById('nt-dx1').value.trim();
+            if (!dx1) return showToast('Please enter a primary diagnosis.', 'error');
+            await dbAdd('sim_notes', {
+                roomCode: state.roomCode, patientId: pid, date: new Date().toISOString(),
+                author: `${state.displayName} (MD)`, chiefComplaint: p ? p.chiefComplaint : '',
+                soap: document.getElementById('nt-soap').value,
+                primaryDiagnosis: dx1,
+                secondaryDiagnosis: document.getElementById('nt-dx2').value.trim(),
+                doctorsNotes: document.getElementById('nt-notes').value
+            });
+            await logAudit(pid, 'NOTE', `Added SOAP note & diagnosis: ${dx1}`);
+            closeModal();
+            showToast('Clinical note saved!', 'success');
+        };
+
+        window.openOrderModal = function(pid, type) {
+            const isLab = type === 'lab';
+            openModal(isLab ? 'Place CPOE Lab Test Order' : 'Place CPOE Imaging / X-Ray Order', `
+                <div class="space-y-3 text-xs">
+                    <div>
+                        <label class="font-bold">${isLab ? 'Lab Test Name' : 'Imaging Study Name'}</label>
+                        <input id="ord-name" class="w-full mt-1 p-2 border rounded-lg" placeholder="${isLab ? 'e.g., CBC, Troponin-I, Urinalysis' : 'e.g., Chest PA X-Ray, Abdomen AP'}">
+                    </div>
+                    ${!isLab ? `
+                        <div class="grid grid-cols-2 gap-3">
+                            <div><label class="font-bold">Modality</label><select id="ord-mod" class="w-full mt-1 p-2 border rounded-lg"><option>X-Ray</option><option>CT</option><option>Ultrasound</option></select></div>
+                            <div><label class="font-bold">Region</label><select id="ord-reg" class="w-full mt-1 p-2 border rounded-lg"><option>Abdomen</option><option>Chest</option><option>Skull</option><option>Left Humerus/Shoulder</option><option>Extremity</option></select></div>
+                        </div>
+                    ` : ''}
+                    <div class="flex justify-end gap-2 pt-2">
+                        <button onclick="closeModal()" class="px-4 py-2 border rounded-lg font-semibold">Cancel</button>
+                        <button onclick="saveOrder('${pid}', '${type}')" class="px-4 py-2 rounded-lg bg-[#0f766e] text-white font-bold">Submit Order</button>
+                    </div>
+                </div>
+            `);
+        };
+
+        window.saveOrder = async function(pid, type) {
+            const name = document.getElementById('ord-name').value.trim();
+            if (!name) return showToast('Enter an order name.', 'error');
+            const isLab = type === 'lab';
+            await dbAdd('sim_orders', {
+                roomCode: state.roomCode, patientId: pid, type, name,
+                modality: isLab ? 'Lab' : document.getElementById('ord-mod').value,
+                region: isLab ? '' : document.getElementById('ord-reg').value,
+                status: 'Pending', resultStatus: 'Pending',
+                resultFindings: '', normalRange: '', techNotes: '', imageData: '',
+                orderedBy: state.displayName, fulfilledBy: '',
+                date: new Date().toISOString(), completedAt: ''
+            });
+            await logAudit(pid, 'ORDER', `Placed ${isLab ? 'Lab' : 'Imaging'} order: ${name}`);
+            await pushNotification(`New ${isLab ? 'Lab' : 'Radiology'} order for #${pid}: ${name}`);
+            closeModal();
+            showToast('Order sent to department queue!', 'success');
+        };
+
+        window.openFulfillLabModal = function(docId) {
+            const o = state.orders.find(x => x._docId === docId);
+            if (!o) return;
+            openModal(`Release Lab Result — ${escapeHtml(o.name)}`, `
+                <div class="space-y-3 text-xs">
+                    <div><label class="font-bold">Result / Findings</label><textarea id="fl-findings" rows="3" class="w-full mt-1 p-2 border rounded-lg" placeholder="Enter quantitative or qualitative findings..."></textarea></div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div><label class="font-bold">Normal Range</label><input id="fl-range" class="w-full mt-1 p-2 border rounded-lg" placeholder="e.g., 4.5-11.0 x10^9/L"></div>
+                        <div><label class="font-bold">Status Flag</label><select id="fl-status" class="w-full mt-1 p-2 border rounded-lg"><option>Normal</option><option>Abnormal</option><option>Critical</option></select></div>
+                    </div>
+                    <div class="flex justify-end gap-2 pt-2">
+                        <button onclick="closeModal()" class="px-4 py-2 border rounded-lg font-semibold">Cancel</button>
+                        <button onclick="saveFulfillLab('${docId}', '${o.patientId}', '${escapeHtml(o.name)}')" class="px-4 py-2 rounded-lg bg-indigo-600 text-white font-bold">Release to Chart</button>
+                    </div>
+                </div>
+            `);
+        };
+
+        window.saveFulfillLab = async function(docId, pid, name) {
+            const findings = document.getElementById('fl-findings').value.trim();
+            if (!findings) return showToast('Enter result findings.', 'error');
+            const rStatus = document.getElementById('fl-status').value;
+            await dbUpdate('sim_orders', docId, {
+                status: 'Completed', resultStatus: rStatus,
+                resultFindings: findings,
+                normalRange: document.getElementById('fl-range').value.trim(),
+                fulfilledBy: state.displayName,
+                completedAt: new Date().toISOString()
+            });
+            await logAudit(pid, 'LAB_RESULT', `Released ${name} (${rStatus})`);
+            await pushNotification(`Lab result released for #${pid}: ${name} [${rStatus}]`);
+            closeModal();
+            showToast('Lab result released!', 'success');
+        };
+
+        // RadTech Fulfill Modal with Image Compression + 4 Canvas Presets
+        let pendingRadImage = '';
+        window.openFulfillRadModal = function(docId) {
+            const o = state.orders.find(x => x._docId === docId);
+            if (!o) return;
+            pendingRadImage = '';
+            openModal(`Fulfill Imaging Order — ${escapeHtml(o.name)}`, `
+                <div class="space-y-3 text-xs">
+                    <div>
+                        <label class="font-bold block mb-1.5">Option 1: Choose Built-In Simulated X-Ray Preset</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" onclick="pickRadPreset('abdomen', '${o.patientId}')" class="p-2 rounded-lg border border-slate-300 hover:border-[#0f766e] hover:bg-teal-50 text-left font-semibold">Abdomen AP — Foreign Body Sim</button>
+                            <button type="button" onclick="pickRadPreset('skull', '${o.patientId}')" class="p-2 rounded-lg border border-slate-300 hover:border-[#0f766e] hover:bg-teal-50 text-left font-semibold">Skull AP/Lat Sim</button>
+                            <button type="button" onclick="pickRadPreset('humerus', '${o.patientId}')" class="p-2 rounded-lg border border-slate-300 hover:border-[#0f766e] hover:bg-teal-50 text-left font-semibold">Left Humerus Fracture Sim</button>
+                            <button type="button" onclick="pickRadPreset('chest', '${o.patientId}')" class="p-2 rounded-lg border border-slate-300 hover:border-[#0f766e] hover:bg-teal-50 text-left font-semibold">Chest PA Sim</button>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="font-bold block mb-1">Option 2: Upload Teaching X-Ray File (auto-compressed)</label>
+                        <input type="file" accept="image/*" onchange="handleRadFileUpload(event)" class="w-full p-2 border rounded-lg bg-slate-50">
+                    </div>
+                    <div id="rad-preview-box" class="hidden rounded-lg overflow-hidden bg-[#020617] border border-slate-700 p-2 text-center">
+                        <img id="rad-preview-img" class="max-h-40 mx-auto rounded">
+                    </div>
+                    <div><label class="font-bold">Radiology Findings / Impression</label><textarea id="fr-findings" rows="3" class="w-full mt-1 p-2 border rounded-lg" placeholder="Enter imaging impression..."></textarea></div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div><label class="font-bold">Technical Notes</label><input id="fr-notes" class="w-full mt-1 p-2 border rounded-lg" placeholder="e.g., AP view, adequate exposure"></div>
+                        <div><label class="font-bold">Flag</label><select id="fr-status" class="w-full mt-1 p-2 border rounded-lg"><option>Normal</option><option>Abnormal</option><option>Critical</option></select></div>
+                    </div>
+                    <div class="flex justify-end gap-2 pt-2">
+                        <button onclick="closeModal()" class="px-4 py-2 border rounded-lg font-semibold">Cancel</button>
+                        <button onclick="saveFulfillRad('${docId}', '${o.patientId}', '${escapeHtml(o.name)}')" class="px-4 py-2 rounded-lg bg-[#0f766e] text-white font-bold">Release X-Ray to Chart</button>
+                    </div>
+                </div>
+            `);
+        };
+
+        window.pickRadPreset = function(key, pid) {
+            pendingRadImage = window.generateSimulatedXray(key, pid);
+            document.getElementById('rad-preview-img').src = pendingRadImage;
+            document.getElementById('rad-preview-box').classList.remove('hidden');
+        };
+
+        window.handleRadFileUpload = function(ev) {
+            const file = ev.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    const maxDim = 900;
+                    let w = img.width, h = img.height;
+                    if (w > maxDim || h > maxDim) {
+                        const scale = maxDim / Math.max(w, h);
+                        w = Math.round(w * scale);
+                        h = Math.round(h * scale);
+                    }
+                    const c = document.createElement('canvas');
+                    c.width = w; c.height = h;
+                    c.getContext('2d').drawImage(img, 0, 0, w, h);
+                    pendingRadImage = c.toDataURL('image/jpeg', 0.72);
+                    document.getElementById('rad-preview-img').src = pendingRadImage;
+                    document.getElementById('rad-preview-box').classList.remove('hidden');
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        };
+
+        window.saveFulfillRad = async function(docId, pid, name) {
+            const findings = document.getElementById('fr-findings').value.trim() || 'Imaging study completed and released.';
+            await dbUpdate('sim_orders', docId, {
+                status: 'Completed',
+                resultStatus: document.getElementById('fr-status').value,
+                resultFindings: findings,
+                techNotes: document.getElementById('fr-notes').value.trim() || 'Standard projection',
+                imageData: pendingRadImage,
+                fulfilledBy: state.displayName,
+                completedAt: new Date().toISOString()
+            });
+            await logAudit(pid, 'RAD_RESULT', `Released imaging: ${name}`);
+            await pushNotification(`X-Ray released for #${pid}: ${name}`);
+            closeModal();
+            showToast('X-Ray released to patient chart!', 'success');
+        };
+
+        // Prescriptions & CDS Allergy Check
+        window.openPrescribeModal = function(pid) {
+            openModal('Prescribe Medication (CDS Safety Active)', `
+                <div class="space-y-3 text-xs">
+                    <div><label class="font-bold">Medicine Name</label><input id="rx-med" class="w-full mt-1 p-2 border rounded-lg" placeholder="Try 'Amoxicillin' for John Doe to test CDS alert"></div>
+                    <div class="grid grid-cols-3 gap-2">
+                        <div><label class="font-bold">Dosage</label><input id="rx-dose" value="500 mg" class="w-full mt-1 p-2 border rounded-lg"></div>
+                        <div><label class="font-bold">Frequency</label><input id="rx-freq" value="Every 8 hrs" class="w-full mt-1 p-2 border rounded-lg"></div>
+                        <div><label class="font-bold">Duration</label><input id="rx-dur" value="7 days" class="w-full mt-1 p-2 border rounded-lg"></div>
+                    </div>
+                    <div><label class="font-bold">Instructions</label><input id="rx-inst" value="Take after meals." class="w-full mt-1 p-2 border rounded-lg"></div>
+                    <div class="flex justify-end gap-2 pt-2">
+                        <button onclick="closeModal()" class="px-4 py-2 border rounded-lg font-semibold">Cancel</button>
+                        <button onclick="attemptPrescribe('${pid}')" class="px-4 py-2 rounded-lg bg-[#0f766e] text-white font-bold">Prescribe</button>
+                    </div>
+                </div>
+            `);
+        };
+
+        window.attemptPrescribe = async function(pid) {
+            const p = state.patients.find(x => x.id === pid);
+            const med = document.getElementById('rx-med').value.trim();
+            if (!med) return showToast('Enter a medicine name.', 'error');
+            const mLow = med.toLowerCase();
+            const allergy = (p?.allergies || '').toLowerCase();
+
+            const conflict =
+                (allergy.includes('penicillin') && (mLow.includes('penicillin') || mLow.includes('amoxicillin') || mLow.includes('ampicillin'))) ||
+                (allergy.includes('aspirin') && mLow.includes('aspirin')) ||
+                (allergy.includes('nsaid') && (mLow.includes('ibuprofen') || mLow.includes('naproxen') || mLow.includes('nsaid')));
+
+            const rxData = {
+                roomCode: state.roomCode, patientId: pid, medicine: med,
+                dosage: document.getElementById('rx-dose').value.trim(),
+                frequency: document.getElementById('rx-freq').value.trim(),
+                duration: document.getElementById('rx-dur').value.trim(),
+                instructions: document.getElementById('rx-inst').value.trim(),
+                prescribedBy: state.displayName, administered: false, administeredAt: '', administeredBy: '', overrideReason: ''
+            };
+
+            if (conflict) {
+                window._pendingRx = rxData;
+                openModal('<span class="text-red-600"><i class="fa-solid fa-triangle-exclamation mr-1"></i> CDS ALLERGY SAFETY ALERT</span>', `
+                    <div class="p-3 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs mb-3">
+                        <strong>CRITICAL CONFLICT:</strong> Patient <strong>${escapeHtml(p.fullName)}</strong> has a documented allergy to <strong>${escapeHtml(p.allergies)}</strong>. Prescribing <strong>${escapeHtml(med)}</strong> may cause a severe allergic reaction.
+                    </div>
+                    <div class="text-xs mb-3">
+                        <label class="font-bold">Override Reason (required to proceed):</label>
+                        <input id="cds-override-reason" class="w-full mt-1 p-2 border rounded-lg" placeholder="e.g., No alternative available, monitored desensitization">
+                    </div>
+                    <div class="flex justify-end gap-2">
+                        <button onclick="closeModal()" class="px-4 py-2 rounded-lg border font-semibold">Cancel &amp; Change Drug</button>
+                        <button onclick="overrideAndSaveRx()" class="px-4 py-2 rounded-lg bg-red-600 text-white font-bold">Override &amp; Prescribe</button>
+                    </div>
+                `);
+                return;
+            }
+
+            await dbAdd('sim_meds', rxData);
+            await logAudit(pid, 'RX', `Prescribed ${med} ${rxData.dosage}`);
+            closeModal();
+            showToast(`Prescribed ${med}`, 'success');
+        };
+
+        window.overrideAndSaveRx = async function() {
+            const reason = document.getElementById('cds-override-reason').value.trim();
+            if (!reason) return showToast('Override reason is required.', 'error');
+            const rx = window._pendingRx;
+            rx.overrideReason = reason;
+            await dbAdd('sim_meds', rx);
+            await logAudit(rx.patientId, 'CDS_OVERRIDE', `Overrode allergy alert for ${rx.medicine}. Reason: ${reason}`);
+            closeModal();
+            showToast('Prescription saved with CDS override logged.', 'info');
+        };
+
+        window.toggleBCMA = async function(docId, pid, medName) {
+            await dbUpdate('sim_meds', docId, {
+                administered: true,
+                administeredAt: new Date().toISOString(),
+                administeredBy: state.displayName
+            });
+            await logAudit(pid, 'BCMA', `Scanned & administered ${medName}`);
+            showToast(`BCMA verified: ${medName} administered`, 'success');
+        };
+
+        // ---------------------------------------------------------
+        // LIGHTBOX VIEWER
+        // ---------------------------------------------------------
+        window.openLightbox = function(docId) {
+            const o = state.orders.find(x => x._docId === docId);
+            if (!o || !o.imageData) return;
+            const p = state.patients.find(x => x.id === o.patientId);
+            document.getElementById('lb-patient-title').textContent = `${p ? p.fullName : o.patientId} (#${o.patientId})`;
+            document.getElementById('lb-study-subtitle').textContent = o.name;
+            document.getElementById('lb-image').src = o.imageData;
+            document.getElementById('lb-findings').textContent = o.resultFindings || 'No findings entered.';
+            document.getElementById('lb-tech-notes').textContent = o.techNotes || 'Standard simulated projection.';
+            document.getElementById('lb-modality').textContent = o.modality;
+            document.getElementById('lb-region').textContent = o.region;
+            document.getElementById('lb-status').textContent = o.resultStatus || o.status;
+            document.getElementById('lb-by').textContent = o.fulfilledBy || '—';
+            document.getElementById('lb-date').textContent = fmtDate(o.completedAt || o.date);
+
+            resetLightboxControls();
+            document.getElementById('lightbox-modal').classList.remove('hidden');
+            document.getElementById('lightbox-modal').classList.add('flex');
+        };
+
+        window.closeLightbox = function() {
+            document.getElementById('lightbox-modal').classList.add('hidden');
+            document.getElementById('lightbox-modal').classList.remove('flex');
+        };
+
+        function applyLightboxFilters() {
+            const { zoom, brightness, contrast, invert } = state.lightbox;
+            const img = document.getElementById('lb-image');
+            img.style.transform = `scale(${zoom / 100})`;
+            img.style.filter = `brightness(${brightness}%) contrast(${contrast}%) invert(${invert ? 100 : 0}%)`;
+            document.getElementById('lb-zoom-val').textContent = `${zoom}%`;
+        }
+
+        window.toggleLightboxInvert = function() {
+            state.lightbox.invert = !state.lightbox.invert;
+            applyLightboxFilters();
+        };
+
+        window.resetLightboxControls = function() {
+            state.lightbox = { zoom: 100, brightness: 100, contrast: 100, invert: false };
+            document.getElementById('lb-zoom').value = 100;
+            document.getElementById('lb-brightness').value = 100;
+            document.getElementById('lb-contrast').value = 100;
+            applyLightboxFilters();
+        };
+
+        ['lb-zoom', 'lb-brightness', 'lb-contrast'].forEach(id => {
+            document.getElementById(id).addEventListener('input', (e) => {
+                const key = id.replace('lb-', '');
+                state.lightbox[key] = Number(e.target.value);
+                applyLightboxFilters();
+            });
+        });
+
+        // ---------------------------------------------------------
+        // MODAL & TOAST UTILITIES
+        // ---------------------------------------------------------
+        function openModal(titleHtml, bodyHtml) {
+            const c = document.getElementById('global-modal-container');
+            c.innerHTML = `
+                <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden">
+                    <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                        <h3 class="font-bold text-sm text-slate-900">${titleHtml}</h3>
+                        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+                    <div class="p-5 max-h-[80vh] overflow-y-auto">${bodyHtml}</div>
+                </div>
+            `;
+            c.classList.remove('hidden');
+            c.classList.add('flex');
+        }
+
+        window.closeModal = function() {
+            const c = document.getElementById('global-modal-container');
+            c.classList.add('hidden');
+            c.classList.remove('flex');
+        };
+
+        function showToast(msg, type = 'info') {
+            const colors = {
+                success: 'bg-emerald-700 text-white',
+                error: 'bg-red-700 text-white',
+                info: 'bg-slate-900 text-white'
+            };
+            const el = document.createElement('div');
+            el.className = `toast-enter pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs font-semibold flex items-center gap-2 ${colors[type] || colors.info}`;
+            el.innerHTML = `<i class="fa-solid ${type === 'success' ? 'fa-circle-check' : type === 'error' ? 'fa-circle-exclamation' : 'fa-bell'}"></i><span>${escapeHtml(msg)}</span>`;
+            document.getElementById('toast-container').appendChild(el);
+            setTimeout(() => el.remove(), 3500);
+        }
+
+        function escapeHtml(str) {
+            return String(str ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+        }
+
+        function fmtDate(iso) {
+            if (!iso) return '—';
+            try { return new Date(iso).toLocaleDateString('en-US', { month:'short', day:'2-digit', year:'numeric' }); } catch { return iso; }
+        }
+
+        function fmtTime(iso) {
+            if (!iso) return '—';
+            try { return new Date(iso).toLocaleTimeString('en-US', { hour:'2-digit', minute:'2-digit' }); } catch { return iso; }
+        }
+
+        // ---------------------------------------------------------
+        // BOOTSTRAP
+        // ---------------------------------------------------------
+        renderLobbyRoles();
+        state._initPromise = initSyncEngine();
+    </script>
+</body>
+</html>
